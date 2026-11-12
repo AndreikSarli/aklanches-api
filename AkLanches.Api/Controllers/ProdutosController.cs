@@ -51,5 +51,38 @@ namespace AkLanches.Api.Controllers
                 produto
             );
         }
+
+
+        [HttpPut("{id}")]
+        public async Task<IActionResult> Atualizar(int id, [FromBody] Produto produto)
+        {
+            var produtoExistente = await _context.Produtos.FindAsync(id);
+            if (produtoExistente == null)
+            {
+                return NotFound("Produto não encontrado.");
+            }
+
+            produtoExistente.Nome = produto.Nome;
+            produtoExistente.Preco = produto.Preco;
+            produtoExistente.CategoriaId = produto.CategoriaId;
+            produtoExistente.Codigo = produto.Codigo;
+
+            await _context.SaveChangesAsync();
+            return NoContent();
+        }
+
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> Excluir(int id)
+        {
+            var produtoExistente = await _context.Produtos.FindAsync(id);
+            if (produtoExistente == null)
+            {
+                return NotFound("Produto não encontrado.");
+            }
+
+            _context.Produtos.Remove(produtoExistente);
+            await _context.SaveChangesAsync();
+            return NoContent();
+        }
     }
 }
