@@ -1,4 +1,5 @@
 using AkLanches.Api.Data;
+using AkLanches.Api.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace AkLanches.Api
@@ -12,6 +13,7 @@ namespace AkLanches.Api
             // Add services to the container.
 
             builder.Services.AddControllers();
+            builder.Services.AddScoped<ProdutoService>();
 
             builder.Services.AddDbContext<AkLanchesContext>(options =>
             {
