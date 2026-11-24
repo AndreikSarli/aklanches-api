@@ -1,7 +1,6 @@
-﻿using AkLanches.Api.Data;
-using AkLanches.Api.Models;
+﻿using AkLanches.Api.DTOs;
+using AkLanches.Api.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace AkLanches.Api.Controllers
 {
@@ -9,17 +8,19 @@ namespace AkLanches.Api.Controllers
     [Route("api/[controller]")]
     public class ProdutosController : ControllerBase
     {
-        private readonly AkLanchesContext _context;
 
-        public ProdutosController(AkLanchesContext context)
+        private readonly ProdutoService _produtoService;
+
+        public ProdutosController(ProdutoService produtoService)
         {
-            _context = context;
+
+            _produtoService = produtoService;
         }
 
         [HttpGet]
         public async Task<IActionResult> Listar()
         {
-            var produtos = await _context.Produtos.ToListAsync();
+            var produtos = await _produtoService.ListarAsync();
 
             return Ok(produtos);
         }
@@ -27,7 +28,7 @@ namespace AkLanches.Api.Controllers
         [HttpGet("{id}")]
         public async Task<IActionResult> BuscarPorId(int id)
         {
-            var produto = await _context.Produtos.FindAsync(id);
+            var produto = await _produtoService.BuscarPorIdAsync(id);
 
             if (produto == null)
             {
@@ -39,49 +40,42 @@ namespace AkLanches.Api.Controllers
 
 
         [HttpPost]
-        public async Task<IActionResult> Cadastrar([FromBody] Produto produto)
+        public async Task<IActionResult> Cadastrar([FromBody] ProdutoCadastroDTO produto)
         {
-            _context.Produtos.Add(produto);
-
-            await _context.SaveChangesAsync();
+            var novoProduto = await _produtoService.CadastrarAsync(produto);
 
             return CreatedAtAction(
                 nameof(BuscarPorId),
-                new { id = produto.Id },
-                produto
+                new { id = novoProduto.Id },
+                novoProduto
             );
         }
 
 
         [HttpPut("{id}")]
-        public async Task<IActionResult> Atualizar(int id, [FromBody] Produto produto)
+        public async Task<IActionResult> Atualizar(int id, [FromBody] ProdutoCadastroDTO produto)
         {
-            var produtoExistente = await _context.Produtos.FindAsync(id);
-            if (produtoExistente == null)
+            var atualizado = await _produtoService.AtualizarAsync(id, produto);
+
+            if (!atualizado)
             {
                 return NotFound("Produto não encontrado.");
             }
 
-            produtoExistente.Nome = produto.Nome;
-            produtoExistente.Preco = produto.Preco;
-            produtoExistente.CategoriaId = produto.CategoriaId;
-            produtoExistente.Codigo = produto.Codigo;
-
-            await _context.SaveChangesAsync();
             return NoContent();
         }
+
 
         [HttpDelete("{id}")]
         public async Task<IActionResult> Excluir(int id)
         {
-            var produtoExistente = await _context.Produtos.FindAsync(id);
-            if (produtoExistente == null)
+            var excluido = await _produtoService.ExcluirAsync(id);
+
+            if (!excluido)
             {
                 return NotFound("Produto não encontrado.");
             }
 
-            _context.Produtos.Remove(produtoExistente);
-            await _context.SaveChangesAsync();
             return NoContent();
         }
     }
