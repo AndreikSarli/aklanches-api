@@ -14,6 +14,7 @@ namespace AkLanches.Api
 
             builder.Services.AddControllers();
             builder.Services.AddScoped<ProdutoService>();
+            builder.Services.AddScoped<CategoriaService>();
 
             builder.Services.AddDbContext<AkLanchesContext>(options =>
             {
