@@ -1,1 +1,50 @@
-# aklanches-api
+# AK Lanches
+
+Sistema de gerenciamento de lanchonete com produtos, categorias, adicionais, tamanhos de bebida e pedidos.
+
+## Tecnologias
+
+C#, ASP.NET Core 10, Entity Framework Core 9, Pomelo/MySQL 8, JWT, Swagger e HTML/CSS/JavaScript.
+
+## Abordagem da Sprint
+
+A Sprint 3 continua o sistema de pedidos em C# da Sprint 1 e a modelagem MySQL da Sprint 2. A API usa Controllers, DTOs, Services e Repositories. A interface fica no mesmo projeto, em `wwwroot`.
+
+Os preços são calculados no servidor e registrados no pedido. Pedidos a partir de R$ 30,00 recebem 10% de desconto, arredondado para centavos. Editar um pedido recalcula todos os itens com os preços atuais; alterar o catálogo não muda pedidos anteriores. Excluir um pedido remove seus itens e adicionais. Cadastros usados em vendas não podem ser excluídos.
+
+O administrador altera o catálogo; o operador consulta o catálogo e gerencia pedidos. A sessão da interface termina ao sair ou recarregar a página.
+
+## Execução
+
+Requisitos: SDK .NET 10, MySQL 8 e PowerShell 7 para os testes HTTP. Execute os comandos na raiz do repositório.
+
+```powershell
+dotnet restore AkLanches.Api
+dotnet tool restore
+dotnet user-secrets set "ConnectionStrings:AkLanches" "Server=localhost;Port=3306;Database=ak_lanches_sprint3;User=SEU_USUARIO;Password=SUA_SENHA" --project AkLanches.Api
+dotnet user-secrets set "Jwt:Chave" "SUA_CHAVE_ALEATORIA_COM_PELO_MENOS_32_BYTES" --project AkLanches.Api
+dotnet user-secrets set "UsuarioInicial:Nome" "SEU_LOGIN" --project AkLanches.Api
+dotnet user-secrets set "UsuarioInicial:Senha" "SUA_SENHA_FORTE_COM_12_A_256_CARACTERES" --project AkLanches.Api
+```
+
+Use um banco novo e um usuário MySQL com permissão para criá-lo e aplicar as migrations. Não aplique a migration inicial no banco antigo `ak_lanches` e não importe o backup sobre o banco novo.
+
+```powershell
+dotnet ef database update --project AkLanches.Api
+dotnet run --project AkLanches.Api --launch-profile https -- --inicializar-usuarios
+dotnet run --project AkLanches.Api --launch-profile https
+```
+
+Acesse [a interface](https://localhost:7155) ou [o Swagger](https://localhost:7155/swagger). Se necessário, confie no certificado local com `dotnet dev-certs https --trust`. No Swagger, execute `POST /api/autenticacao/login` e cole o token no botão **Authorize**.
+
+Cadastre as categorias `Lanche` e `Bebida` antes dos produtos. Esses nomes identificam as regras de adicionais e tamanhos. Adicionais representam a quantidade total da linha, com limite de 10 por unidade de lanche. O catálogo inicia vazio, sem importar dados antigos. A view `vw_produtos_vendidos` consulta produtos e preços registrados nas vendas.
+
+Para criar também um operador, configure `OperadorInicial:Nome` e `OperadorInicial:Senha` pelos mesmos comandos de User Secrets e execute novamente `--inicializar-usuarios`. Usuários existentes são preservados. Depois da criação, remova as senhas iniciais dos User Secrets com `dotnet user-secrets remove "UsuarioInicial:Senha" --project AkLanches.Api` e o equivalente para `OperadorInicial:Senha`.
+
+Com a API em execução, informe os dois logins nas variáveis `AK_TEST_ADMIN_NOME`, `AK_TEST_ADMIN_SENHA`, `AK_TEST_OPERADOR_NOME` e `AK_TEST_OPERADOR_SENHA` e rode:
+
+```powershell
+./tests/Testar-Api.ps1 -BaseUrl https://localhost:7155
+```
+
+O script testa os endpoints e limpa somente os registros que criou. Use um banco de desenvolvimento sem outros acessos durante o teste.

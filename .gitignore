@@ -431,3 +431,7 @@ FodyWeavers.xsd
 secrets.json
 .env
 .env.*
+
+# Backups e evidências locais
+*_backup.sql
+.taste-skill/
