@@ -1,83 +1,81 @@
-﻿using AkLanches.Api.Data;
 using AkLanches.Api.DTOs;
 using AkLanches.Api.Models;
-using Microsoft.EntityFrameworkCore;
+using AkLanches.Api.Repositories;
+using AkLanches.Api.Exceptions;
 
 namespace AkLanches.Api.Services
 {
     public class ProdutoService
     {
+        private readonly ProdutoRepository _produtoRepository;
+        private readonly CategoriaRepository _categoriaRepository;
 
-        private readonly AkLanchesContext _context;
-        public ProdutoService(AkLanchesContext context)
+        public ProdutoService(ProdutoRepository produtoRepository, CategoriaRepository categoriaRepository)
         {
-            _context = context;
+            _produtoRepository = produtoRepository;
+            _categoriaRepository = categoriaRepository;
+        }
 
+        public Task<List<Produto>> ListarAsync()
+        {
+            return _produtoRepository.ListarAsync();
+        }
+
+        public Task<Produto?> BuscarPorIdAsync(int id)
+        {
+            return _produtoRepository.BuscarPorIdAsync(id);
         }
 
         public async Task<Produto> CadastrarAsync(ProdutoCadastroDTO dto)
         {
-            var novoProduto = new Produto
+            await ValidarAsync(dto);
+            var produto = new Produto
             {
                 Nome = dto.Nome,
                 Preco = dto.Preco,
                 CategoriaId = dto.CategoriaId,
                 Codigo = dto.Codigo
             };
-
-            _context.Produtos.Add(novoProduto);
-
-            await _context.SaveChangesAsync();
-
-            return novoProduto;
-
+            await _produtoRepository.CadastrarAsync(produto);
+            return produto;
         }
 
-
-        public async Task<List<Produto>> ListarAsync()
+        public async Task<bool> AtualizarAsync(int id, ProdutoCadastroDTO dto)
         {
-            return await _context.Produtos.ToListAsync();
-        }
-
-        public async Task<Produto?> BuscarPorIdAsync(int id)
-        {
-            return await _context.Produtos.FindAsync(id);
-        }
-
-        public async Task<bool> AtualizarAsync(int id, ProdutoCadastroDTO produto)
-        {
-            var produtoExistente = await _context.Produtos.FindAsync(id);
-
-            if (produtoExistente == null)
+            var produto = await _produtoRepository.BuscarPorIdAsync(id);
+            if (produto == null)
             {
                 return false;
             }
-
-            produtoExistente.Nome = produto.Nome;
-            produtoExistente.Preco = produto.Preco;
-            produtoExistente.CategoriaId = produto.CategoriaId;
-            produtoExistente.Codigo = produto.Codigo;
-
-            await _context.SaveChangesAsync();
-
+            await ValidarAsync(dto);
+            produto.Nome = dto.Nome;
+            produto.Preco = dto.Preco;
+            produto.CategoriaId = dto.CategoriaId;
+            produto.Codigo = dto.Codigo;
+            await _produtoRepository.SalvarAsync();
             return true;
         }
 
         public async Task<bool> ExcluirAsync(int id)
         {
-            var produtoExistente = await _context.Produtos.FindAsync(id);
-
-            if (produtoExistente == null)
+            var produto = await _produtoRepository.BuscarPorIdAsync(id);
+            if (produto == null)
             {
                 return false;
             }
-
-            _context.Produtos.Remove(produtoExistente);
-
-            await _context.SaveChangesAsync();
-
+            await _produtoRepository.ExcluirAsync(produto);
             return true;
         }
 
+        private async Task ValidarAsync(ProdutoCadastroDTO dto)
+        {
+            dto.Nome = CatalogoValidacao.Texto(dto.Nome, "Nome", 3, 100);
+            dto.Codigo = CatalogoValidacao.Texto(dto.Codigo, "Código", 3, 20);
+            CatalogoValidacao.Preco(dto.Preco, 0.01m, 10000m);
+            if (await _categoriaRepository.BuscarPorIdAsync(dto.CategoriaId) == null)
+            {
+                throw new RegraNegocioException(400, "A categoria informada não existe.");
+            }
+        }
     }
 }

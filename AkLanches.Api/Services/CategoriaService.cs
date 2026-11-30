@@ -1,73 +1,67 @@
-﻿using AkLanches.Api.Data;
 using AkLanches.Api.DTOs;
 using AkLanches.Api.Models;
-using Microsoft.EntityFrameworkCore;
+using AkLanches.Api.Repositories;
+using AkLanches.Api.Exceptions;
 
 namespace AkLanches.Api.Services
 {
     public class CategoriaService
     {
-        private readonly AkLanchesContext _context;
+        private readonly CategoriaRepository _categoriaRepository;
 
-        public CategoriaService(AkLanchesContext context)
+        public CategoriaService(CategoriaRepository categoriaRepository)
         {
-            _context = context;
+            _categoriaRepository = categoriaRepository;
         }
 
-        public async Task<List<Categoria>> ListarAsync()
+        public Task<List<Categoria>> ListarAsync()
         {
-            return await _context.Categorias.ToListAsync();
+            return _categoriaRepository.ListarAsync();
         }
 
-        public async Task<Categoria?> BuscarPorIdAsync(int id)
+        public Task<Categoria?> BuscarPorIdAsync(int id)
         {
-            return await _context.Categorias.FindAsync(id);
+            return _categoriaRepository.BuscarPorIdAsync(id);
         }
 
         public async Task<Categoria> CadastrarAsync(CategoriaCadastroDTO dto)
         {
-            var novaCategoria = new Categoria
+            Validar(dto);
+            var categoria = new Categoria
             {
                 Nome = dto.Nome
             };
-
-            _context.Categorias.Add(novaCategoria);
-
-            await _context.SaveChangesAsync();
-
-            return novaCategoria;
+            await _categoriaRepository.CadastrarAsync(categoria);
+            return categoria;
         }
 
         public async Task<bool> AtualizarAsync(int id, CategoriaCadastroDTO dto)
         {
-            var categoriaExistente = await _context.Categorias.FindAsync(id);
-
-            if (categoriaExistente == null)
+            var categoria = await _categoriaRepository.BuscarPorIdAsync(id);
+            if (categoria == null)
             {
                 return false;
             }
-
-            categoriaExistente.Nome = dto.Nome;
-
-            await _context.SaveChangesAsync();
-
+            Validar(dto);
+            categoria.Nome = dto.Nome;
+            await _categoriaRepository.SalvarAsync();
             return true;
         }
 
         public async Task<bool> ExcluirAsync(int id)
         {
-            var categoriaExistente = await _context.Categorias.FindAsync(id);
-
-            if (categoriaExistente == null)
+            var categoria = await _categoriaRepository.BuscarPorIdAsync(id);
+            if (categoria == null)
             {
                 return false;
             }
-
-            _context.Categorias.Remove(categoriaExistente);
-
-            await _context.SaveChangesAsync();
-
+            await _categoriaRepository.ExcluirAsync(categoria);
             return true;
+        }
+
+        private static void Validar(CategoriaCadastroDTO dto)
+        {
+            dto.Nome = CatalogoValidacao.Texto(dto.Nome, "Nome", 5, 50);
         }
     }
 }

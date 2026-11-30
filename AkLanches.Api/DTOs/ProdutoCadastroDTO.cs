@@ -6,6 +6,7 @@ namespace AkLanches.Api.DTOs
     {
         [Required(ErrorMessage = "O campo 'Nome' é obrigatório.")]
         [MinLength(3, ErrorMessage = "O campo 'Nome' deve ter no mínimo 3 caracteres.")]
+        [MaxLength(100)]
         public string Nome { get; set; } = string.Empty;
 
         [Range(typeof(decimal), "0.01", "10000.00",
@@ -18,12 +19,7 @@ namespace AkLanches.Api.DTOs
 
         [Required(ErrorMessage = "O código é obrigatório.")]
         [MinLength(3, ErrorMessage = "O código deve ter no mínimo 3 caracteres.")]
+        [MaxLength(20)]
         public string Codigo { get; set; } = string.Empty;
     }
 }
-
-
-
-
-
-

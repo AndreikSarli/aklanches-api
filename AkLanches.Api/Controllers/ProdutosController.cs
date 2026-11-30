@@ -1,81 +1,77 @@
-﻿using AkLanches.Api.DTOs;
+using AkLanches.Api.Models;
+using AkLanches.Api.DTOs;
 using AkLanches.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AkLanches.Api.Controllers
 {
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     [ApiController]
+    [Authorize]
     [Route("api/[controller]")]
     public class ProdutosController : ControllerBase
     {
-
         private readonly ProdutoService _produtoService;
-
         public ProdutosController(ProdutoService produtoService)
         {
-
             _produtoService = produtoService;
         }
 
+        [ProducesResponseType(typeof(List<Produto>), StatusCodes.Status200OK)]
         [HttpGet]
         public async Task<IActionResult> Listar()
         {
-            var produtos = await _produtoService.ListarAsync();
-
-            return Ok(produtos);
+            return Ok(await _produtoService.ListarAsync());
         }
 
+        [ProducesResponseType(typeof(Produto), StatusCodes.Status200OK)]
         [HttpGet("{id}")]
         public async Task<IActionResult> BuscarPorId(int id)
         {
             var produto = await _produtoService.BuscarPorIdAsync(id);
-
             if (produto == null)
             {
-                return NotFound("Produto não encontrado.");
+                return Problem(statusCode: 404, title: "Produto não encontrado.");
             }
-
             return Ok(produto);
         }
 
-
+        [ProducesResponseType(typeof(Produto), StatusCodes.Status201Created)]
         [HttpPost]
-        public async Task<IActionResult> Cadastrar([FromBody] ProdutoCadastroDTO produto)
+        [Authorize(Roles = "Administrador")]
+        public async Task<IActionResult> Cadastrar([FromBody] ProdutoCadastroDTO dto)
         {
-            var novoProduto = await _produtoService.CadastrarAsync(produto);
-
-            return CreatedAtAction(
-                nameof(BuscarPorId),
-                new { id = novoProduto.Id },
-                novoProduto
-            );
+            var produto = await _produtoService.CadastrarAsync(dto);
+            return CreatedAtAction(nameof(BuscarPorId), new { id = produto.Id }, produto);
         }
 
-
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
         [HttpPut("{id}")]
-        public async Task<IActionResult> Atualizar(int id, [FromBody] ProdutoCadastroDTO produto)
+        [Authorize(Roles = "Administrador")]
+        public async Task<IActionResult> Atualizar(int id, [FromBody] ProdutoCadastroDTO dto)
         {
-            var atualizado = await _produtoService.AtualizarAsync(id, produto);
-
-            if (!atualizado)
+            if (!await _produtoService.AtualizarAsync(id, dto))
             {
-                return NotFound("Produto não encontrado.");
+                return Problem(statusCode: 404, title: "Produto não encontrado.");
             }
-
             return NoContent();
         }
 
-
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
         [HttpDelete("{id}")]
+        [Authorize(Roles = "Administrador")]
         public async Task<IActionResult> Excluir(int id)
         {
-            var excluido = await _produtoService.ExcluirAsync(id);
-
-            if (!excluido)
+            if (!await _produtoService.ExcluirAsync(id))
             {
-                return NotFound("Produto não encontrado.");
+                return Problem(statusCode: 404, title: "Produto não encontrado.");
             }
-
             return NoContent();
         }
     }
