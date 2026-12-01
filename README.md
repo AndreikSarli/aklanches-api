@@ -12,7 +12,7 @@ A Sprint 3 continua o sistema de pedidos em C# da Sprint 1 e a modelagem MySQL d
 
 Os preços são calculados no servidor e registrados no pedido. Pedidos a partir de R$ 30,00 recebem 10% de desconto, arredondado para centavos. Editar um pedido recalcula todos os itens com os preços atuais; alterar o catálogo não muda pedidos anteriores. Excluir um pedido remove seus itens e adicionais. Cadastros usados em vendas não podem ser excluídos.
 
-O administrador altera o catálogo; o operador consulta o catálogo e gerencia pedidos. A sessão da interface termina ao sair ou recarregar a página.
+O administrador altera o catálogo e o operador consulta o catálogo e gerencia pedidos. Recarregar a mesma aba mantém a sessão e a comanda em andamento. Use **Sair** ao encerrar o atendimento.
 
 ## Execução
 

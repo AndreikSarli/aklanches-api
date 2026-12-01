@@ -1,7 +1,7 @@
 'use strict';
 
-// A sessão fica somente em memória; recarregar a página exige um novo login.
 const estado = { sessao: null, tela: 'pedidos', catalogo: {}, pedidos: [], rascunho: [], pedidoId: null };
+const chaveSessao = 'ak-lanches-sessao';
 const recursos = {
   produtos: { titulo: 'Produtos', singular: 'produto', campos: [['nome', 'Nome'], ['codigo', 'Código'], ['preco', 'Preço (R$)', 'decimal'], ['categoriaId', 'Categoria', 'categoria']] },
   categorias: { titulo: 'Categorias', singular: 'categoria', campos: [['nome', 'Nome']] },
@@ -16,6 +16,7 @@ let sequenciaCampo = 0;
 let tempoAviso;
 let revisaoTela = 0;
 let salvandoPedido = false;
+let tempoSessao;
 
 function elemento(tag, texto, classe) {
   const novo = document.createElement(tag);
@@ -50,8 +51,7 @@ async function api(caminho, opcoes = {}) {
     throw new Error('Não foi possível conectar. Confira a conexão e tente novamente.');
   }
   if (resposta.status === 401 && sessaoDaRequisicao && estado.sessao === sessaoDaRequisicao) {
-    sair();
-    obter('erro-login').textContent = 'Sua sessão expirou. Entre novamente.';
+    expirarSessao();
     throw new Error('Sua sessão expirou. Entre novamente.');
   }
   if (!resposta.ok) {
@@ -68,6 +68,66 @@ async function api(caminho, opcoes = {}) {
 
 function administrador() { return estado.sessao?.perfil?.toLowerCase() === 'administrador'; }
 
+function guardarSessao() {
+  try {
+    if (!estado.sessao) {
+      sessionStorage.removeItem(chaveSessao);
+      return;
+    }
+    const editor = estado.tela === 'editor';
+    sessionStorage.setItem(chaveSessao, JSON.stringify({
+      sessao: estado.sessao,
+      tela: estado.tela,
+      pedidoId: editor ? estado.pedidoId : null,
+      rascunho: editor ? estado.rascunho : []
+    }));
+  } catch {
+    // A sessão continua em memória se o navegador bloquear o armazenamento.
+  }
+}
+
+function expirarSessao() {
+  sair();
+  obter('erro-login').textContent = 'Sua sessão expirou. Entre novamente.';
+}
+
+async function iniciarSessao(sessao, anterior) {
+  const restante = Date.parse(sessao.expiraEm) - Date.now();
+  if (!Number.isFinite(restante) || restante <= 0) {
+    expirarSessao();
+    return;
+  }
+  estado.sessao = sessao;
+  clearTimeout(tempoSessao);
+  tempoSessao = setTimeout(expirarSessao, restante);
+  obter('senha').value = '';
+  obter('login').hidden = true;
+  obter('aplicacao').hidden = false;
+  obter('perfil-cabecalho').textContent = sessao.perfil;
+  criarNavegacao();
+
+  const tela = anterior?.tela;
+  if (tela === 'editor') {
+    await abrirEditor(anterior.pedidoId, Array.isArray(anterior.rascunho) ? anterior.rascunho : null);
+  } else if (tela === 'pedidos' || (administrador() && Object.hasOwn(recursos, tela))) {
+    await navegar(tela);
+  } else if (administrador()) {
+    await navegar('gestao');
+  } else {
+    await abrirEditor();
+  }
+}
+
+function restaurarSessao() {
+  let anterior;
+  try {
+    anterior = JSON.parse(sessionStorage.getItem(chaveSessao));
+  } catch {
+    guardarSessao();
+  }
+  if (anterior?.sessao?.token) return iniciarSessao(anterior.sessao, anterior);
+}
+
 function sair() {
   revisaoTela++;
   salvandoPedido = false;
@@ -77,20 +137,71 @@ function sair() {
   estado.rascunho = [];
   estado.pedidoId = null;
   estado.tela = 'pedidos';
+  clearTimeout(tempoSessao);
+  guardarSessao();
+  marcarMenu(false);
   clearTimeout(tempoAviso);
   obter('aviso').hidden = true;
   obter('erro-login').textContent = '';
   obter('aplicacao').hidden = true;
   obter('login').hidden = false;
   if (obter('dialogo').open) obter('dialogo').close();
+  if (obter('comanda-mobile').open) obter('comanda-mobile').close();
+  if (obter('opcoes-conta').matches(':popover-open')) obter('opcoes-conta').hidePopover();
   obter('senha').value = '';
   obter('nome').focus();
 }
 
 obter('sair').addEventListener('click', sair);
-obter('menu').addEventListener('click', () => {
-  const aberto = document.querySelector('.lateral').classList.toggle('aberto');
+function prepararConta(evento) {
+  if (!estado.sessao) return;
+  marcarMenu(false);
+  const { nome, perfil } = estado.sessao;
+  const noCelular = evento.currentTarget.id === 'conta-mobile';
+  const mesmoNome = nome.trim().localeCompare(perfil.trim(), 'pt-BR', { sensitivity: 'base' }) === 0;
+  const nomeConta = obter('nome-conta-mobile');
+  const perfilConta = obter('perfil-conta-mobile');
+  nomeConta.textContent = mesmoNome ? perfil : nome;
+  perfilConta.textContent = perfil;
+  perfilConta.hidden = !noCelular || mesmoNome;
+  nomeConta.parentElement.hidden = !noCelular && mesmoNome;
+  const posicao = evento.currentTarget.getBoundingClientRect();
+  const opcoes = obter('opcoes-conta');
+  opcoes.style.setProperty('--topo-conta', `${posicao.bottom + 8}px`);
+  opcoes.style.setProperty('--direita-conta', `${Math.max(10, document.documentElement.clientWidth - posicao.right)}px`);
+}
+obter('conta-mobile').addEventListener('click', prepararConta);
+obter('conta-desktop').addEventListener('click', prepararConta);
+const consultaDesktop = matchMedia('(min-width: 900px)');
+consultaDesktop.addEventListener('change', evento => {
+  if (evento.matches && obter('comanda-mobile').open) obter('comanda-mobile').close();
+});
+obter('comanda-mobile').addEventListener('close', () => {
+  if (!estado.sessao || estado.tela !== 'editor') return;
+  const destino = consultaDesktop.matches
+    ? obter('resumo-pedido').querySelector('[data-editar-item]')
+    : obter('rodape-comanda').querySelector('.abrir-comanda');
+  (destino || conteudo.querySelector('.escolha-catalogo') || conteudo).focus({ preventScroll: true });
+});
+function marcarMenu(aberto) {
+  document.querySelector('.lateral').classList.toggle('aberto', aberto);
   obter('menu').setAttribute('aria-expanded', String(aberto));
+}
+
+obter('menu').addEventListener('click', () => {
+  const abrir = obter('menu').getAttribute('aria-expanded') !== 'true';
+  marcarMenu(abrir);
+  if (abrir) obter('navegacao').querySelector('button')?.focus();
+});
+obter('fundo-menu').addEventListener('click', () => {
+  marcarMenu(false);
+  obter('menu').focus();
+});
+document.addEventListener('keydown', evento => {
+  if (evento.key === 'Escape' && !evento.defaultPrevented && obter('menu').getAttribute('aria-expanded') === 'true') {
+    marcarMenu(false);
+    obter('menu').focus();
+  }
 });
 obter('form-login').addEventListener('submit', async evento => {
   evento.preventDefault();
@@ -99,21 +210,26 @@ obter('form-login').addEventListener('submit', async evento => {
   entrar.textContent = 'Entrando…';
   obter('erro-login').textContent = '';
   try {
-    estado.sessao = await api('autenticacao/login', { method: 'POST', body: { nome: obter('nome').value.trim(), senha: obter('senha').value } });
-    obter('senha').value = '';
-    obter('login').hidden = true;
-    obter('aplicacao').hidden = false;
-    obter('usuario').textContent = estado.sessao.nome;
-    obter('perfil').textContent = estado.sessao.perfil;
-    criarNavegacao();
-    await navegar('pedidos');
+    const sessao = await api('autenticacao/login', { method: 'POST', body: { nome: obter('nome').value.trim(), senha: obter('senha').value } });
+    await iniciarSessao(sessao);
   } catch (erro) { obter('erro-login').textContent = erro.message; }
   finally { entrar.disabled = false; entrar.textContent = 'Entrar'; }
 });
 
 function criarNavegacao() {
   obter('navegacao').replaceChildren();
-  for (const [chave, titulo] of [['pedidos', 'Pedidos'], ...Object.entries(recursos).map(([chave, recurso]) => [chave, recurso.titulo])]) {
+  const novoPedido = botao('Novo pedido', () => {
+    if (estado.tela === 'editor') marcarTela('editor');
+    else abrirEditor();
+  });
+  novoPedido.dataset.tela = 'editor';
+  obter('navegacao').append(novoPedido);
+  const destinos = [['pedidos', 'Pedidos']];
+  if (administrador()) {
+    destinos.unshift(['gestao', 'Gestão']);
+    destinos.push(...Object.entries(recursos).map(([chave, recurso]) => [chave, recurso.titulo]));
+  }
+  for (const [chave, titulo] of destinos) {
     const item = botao(titulo, () => navegar(chave));
     item.dataset.tela = chave;
     obter('navegacao').append(item);
@@ -121,27 +237,85 @@ function criarNavegacao() {
 }
 
 async function navegar(tela) {
-  if (salvandoPedido) return;
+  if (salvandoPedido || (tela === 'gestao' && !administrador())) return;
   if (estado.tela === 'editor' && estado.rascunho.length && !confirm('Descartar a montagem deste pedido?')) return;
   estado.tela = tela;
+  estado.rascunho = [];
+  guardarSessao();
   revisaoTela++;
-  document.querySelector('.lateral').classList.remove('aberto');
-  obter('menu').setAttribute('aria-expanded', 'false');
+  marcarTela(tela);
+  if (tela === 'gestao') await mostrarGestao();
+  else if (tela === 'pedidos') await mostrarPedidos();
+  else await mostrarCatalogo(tela);
+  if (estado.sessao && estado.tela === tela) conteudo.querySelector('h1')?.focus({ preventScroll: true });
+}
+
+function marcarTela(tela) {
+  marcarMenu(false);
   document.querySelectorAll('[data-tela]').forEach(item => {
     if (item.dataset.tela === tela) item.setAttribute('aria-current', 'page');
     else item.removeAttribute('aria-current');
   });
-  obter('local-atual').textContent = tela === 'pedidos' ? 'Pedidos' : recursos[tela].titulo;
-  if (tela === 'pedidos') await mostrarPedidos();
-  else await mostrarCatalogo(tela);
-  conteudo.focus({ preventScroll: true });
+  obter('local-atual').textContent = { gestao: 'Gestão', pedidos: 'Pedidos', editor: 'Novo pedido' }[tela] || recursos[tela].titulo;
+}
+
+async function mostrarGestao() {
+  const hoje = new Date();
+  const data = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' }).format(hoje);
+  tituloPagina('Resumo do dia', data, botao('Atualizar', mostrarGestao));
+  const regiao = elemento('div', null, 'resumo-gestao');
+  const carregando = elemento('p', 'Carregando resumo…', 'carregando');
+  carregando.setAttribute('role', 'status');
+  regiao.append(carregando);
+  conteudo.append(regiao);
+
+  try {
+    const pedidos = await api('pedidos');
+    if (!regiao.isConnected || !administrador()) return;
+    const dia = hoje.toDateString();
+    const pedidosDoDia = pedidos.filter(pedido => new Date(pedido.dataPedido).toDateString() === dia)
+      .sort((primeiro, segundo) => new Date(segundo.dataPedido) - new Date(primeiro.dataPedido) || segundo.id - primeiro.id);
+    const total = pedidosDoDia.reduce((soma, pedido) => soma + centavos(pedido.valorTotal), 0);
+    const quantidade = pedidosDoDia.length;
+    const indicadores = elemento('dl', null, 'indicadores-gestao');
+    for (const [rotulo, valor] of [
+      ['Pedidos registrados', quantidade],
+      ['Total vendido', moeda(total / 100)],
+      ['Valor médio por pedido', moeda(quantidade ? total / 100 / quantidade : 0)]
+    ]) {
+      const painel = elemento('div', null, 'painel');
+      painel.append(elemento('dt', rotulo), elemento('dd', valor));
+      indicadores.append(painel);
+    }
+    const recentes = elemento('section', null, 'painel lista-gestao recentes-gestao');
+    recentes.append(elemento('h2', 'Últimos pedidos de hoje'));
+    if (!quantidade) {
+      recentes.append(elemento('p', 'Nenhum pedido registrado hoje.', 'secundario'));
+    } else {
+      const lista = elemento('ul');
+      for (const pedido of pedidosDoDia.slice(0, 5)) {
+        const linha = elemento('li');
+        const dados = elemento('div');
+        dados.append(elemento('strong', `Pedido #${pedido.id}`), elemento('small', formatarData(pedido.dataPedido)));
+        linha.append(dados, elemento('strong', moeda(pedido.valorTotal)), botao('Ver comanda', () => mostrarDetalhes(pedido.id)));
+        lista.append(linha);
+      }
+      recentes.append(lista);
+    }
+    regiao.replaceChildren(indicadores, recentes);
+  } catch (erro) {
+    if (regiao.isConnected && administrador()) mostrarFalha(regiao, erro, mostrarGestao);
+  }
 }
 
 function tituloPagina(titulo, descricao, acao) {
   conteudo.replaceChildren();
   const cabecalho = elemento('div', null, 'titulo');
   const texto = elemento('div');
-  texto.append(elemento('h1', titulo), elemento('p', descricao, 'secundario'));
+  const heading = elemento('h1', titulo);
+  heading.tabIndex = -1;
+  texto.append(heading);
+  if (descricao) texto.append(elemento('p', descricao, 'secundario'));
   cabecalho.append(texto);
   if (acao) cabecalho.append(acao);
   conteudo.append(cabecalho);
@@ -164,7 +338,8 @@ function criarTabela(cabecalhos) {
   const tabela = elemento('table');
   const linha = elemento('tr');
   for (const cabecalho of cabecalhos) {
-    const celula = elemento('th', cabecalho.texto, cabecalho.numero ? 'numero' : '');
+    const classe = cabecalho.acoes ? 'coluna-acoes' : cabecalho.numero ? 'numero' : '';
+    const celula = elemento('th', cabecalho.texto, classe);
     celula.scope = 'col';
     linha.append(celula);
   }
@@ -186,20 +361,26 @@ async function mostrarPedidos() {
     estado.pedidos = await api('pedidos');
     if (estado.tela !== 'pedidos') return;
     regiao.replaceChildren();
-    const grade = elemento('div', null, 'grade-pedidos');
-    const lista = elemento('div');
+    const grade = elemento('div', null, 'grade-pedidos gestao-pedidos');
+    const lista = elemento('section', null, 'painel lista-gestao');
     const topo = elemento('div', null, 'cabecalho-painel');
-    topo.append(elemento('h2', `${estado.pedidos.length} pedido(s)`), botao('Atualizar', mostrarPedidos, 'texto'));
+    const totalPedidos = estado.pedidos.length;
+    topo.append(elemento('h2', `${totalPedidos} ${totalPedidos === 1 ? 'pedido' : 'pedidos'}`), botao('Atualizar', mostrarPedidos, 'texto'));
     lista.append(topo);
     if (!estado.pedidos.length) lista.append(elemento('p', 'Nenhum pedido registrado. Abra uma nova comanda para começar.', 'vazio'));
     else {
-      const { area, corpo } = criarTabela([{ texto: 'Comanda' }, { texto: 'Data' }, { texto: 'Total', numero: true }, { texto: 'Ações' }]);
+      const { area, corpo } = criarTabela([{ texto: 'Comanda' }, { texto: 'Data' }, { texto: 'Total', numero: true }, { texto: 'Ações', acoes: true }]);
+      area.classList.add('lista-comandas');
       for (const pedido of [...estado.pedidos].sort((a, b) => b.id - a.id)) {
         const linha = elemento('tr');
         linha.append(elemento('td', `#${pedido.id}`), elemento('td', formatarData(pedido.dataPedido)), elemento('td', moeda(pedido.valorTotal), 'numero'));
-        const acoes = elemento('td');
-        const grupo = elemento('div', null, 'acoes');
-        grupo.append(botao('Ver', () => mostrarDetalhes(pedido.id), 'texto'), botao('Editar', () => abrirEditor(pedido.id), 'texto'), botao('Excluir', () => excluirPedido(pedido.id), 'texto perigo'));
+        const acoes = elemento('td', null, 'coluna-acoes');
+        const grupo = elemento('div', null, 'acoes acoes-gestao');
+        grupo.append(
+          botao('Ver comanda', () => mostrarDetalhes(pedido.id), 'texto'),
+          botaoComIcone('editar', `Editar pedido #${pedido.id}`, () => abrirEditor(pedido.id)),
+          botaoComIcone('remover', `Excluir pedido #${pedido.id}`, () => excluirPedido(pedido.id), 'perigo')
+        );
         acoes.append(grupo);
         linha.append(acoes);
         corpo.append(linha);
@@ -208,7 +389,7 @@ async function mostrarPedidos() {
     }
     const resumo = elemento('aside', null, 'resumo');
     const total = estado.pedidos.reduce((soma, pedido) => soma + centavos(pedido.valorTotal), 0);
-    resumo.append(elemento('h2', 'Total registrado'), elemento('p', moeda(total / 100), 'valor'), elemento('p', 'Soma dos pedidos da lista.', 'secundario'), elemento('p', 'Pedidos a partir de R$ 30,00 recebem 10% de desconto.', 'nota'));
+    resumo.append(elemento('h2', 'Total registrado'), elemento('p', moeda(total / 100), 'valor'), elemento('p', 'Soma dos pedidos da lista', 'secundario'));
     grade.append(lista, resumo);
     regiao.append(grade);
   } catch (erro) { mostrarFalha(regiao, erro, mostrarPedidos); }
@@ -233,7 +414,7 @@ async function mostrarDetalhes(id) {
     const pedido = await api(`pedidos/${id}`);
     corpo.replaceChildren();
     const topo = elemento('div', null, 'detalhe-titulo');
-    topo.append(elemento('h2', `Comanda #${pedido.id}`), botao('Fechar', () => dialogo.close()));
+    topo.append(elemento('h2', `Comanda #${pedido.id}`), botaoComIcone('fechar', 'Fechar comanda', () => dialogo.close(), 'fechar-dialogo'));
     corpo.append(topo, elemento('p', formatarData(pedido.dataPedido), 'secundario'), elemento('p', 'Valores registrados na data do pedido.', 'nota'));
     const itens = elemento('div', null, 'historico');
     for (const item of pedido.itens) {
@@ -301,54 +482,348 @@ function categoriaProduto(produtoId) {
   return estado.catalogo.categorias.find(categoria => categoria.id === produto?.categoriaId)?.nome?.trim().toLocaleLowerCase('pt-BR');
 }
 
-async function abrirEditor(id = null) {
+async function abrirEditor(id = null, rascunhoSalvo = null) {
   if (salvandoPedido) return;
+  estado.filtroCardapio = null;
+  estado.comandaAberta = Boolean(id);
+  marcarTela('editor');
   const revisaoEditor = ++revisaoTela;
   tituloPagina(id ? `Editar pedido #${id}` : 'Novo pedido', 'Monte a comanda antes de registrar.');
   const regiao = elemento('div');
   regiao.append(elemento('p', 'Carregando cardápio…', 'carregando'));
   conteudo.append(regiao);
   estado.tela = 'editor';
+  estado.pedidoId = id;
+  estado.rascunho = rascunhoSalvo ?? [];
+  if (!id || rascunhoSalvo) guardarSessao();
   try {
     await carregarCatalogos();
     const pedido = id ? await api(`pedidos/${id}`) : null;
     if (revisaoEditor !== revisaoTela || !estado.sessao || estado.tela !== 'editor') return;
+    const categoriasComProdutos = estado.catalogo.categorias.filter(categoria =>
+      estado.catalogo.produtos.some(produto => produto.categoriaId === categoria.id));
+    const primeiraCategoria = categoriasComProdutos.find(categoria => categoria.nome.trim().toLowerCase() === 'lanche') || categoriasComProdutos[0];
+    estado.filtroCardapio = primeiraCategoria?.id ?? null;
     estado.pedidoId = id;
-    estado.rascunho = pedido ? pedido.itens.map(item => ({ produtoId: item.produtoId, quantidade: item.quantidade, tamanhoBebidaId: item.tamanhoBebidaId, adicionais: item.adicionais.map(adicional => ({ adicionalId: adicional.adicionalId, quantidade: adicional.quantidade })) })) : [];
-    if (!id) estado.rascunho.push({ produtoId: '', quantidade: 1, tamanhoBebidaId: null, adicionais: [] });
+    estado.rascunho = rascunhoSalvo ?? (pedido ? pedido.itens.map(item => ({ produtoId: item.produtoId, quantidade: item.quantidade, tamanhoBebidaId: item.tamanhoBebidaId, adicionais: item.adicionais.map(adicional => ({ adicionalId: adicional.adicionalId, quantidade: adicional.quantidade })) })) : []);
     desenharEditor();
   } catch (erro) {
-    if (revisaoEditor === revisaoTela && estado.sessao) mostrarFalha(regiao, erro, () => abrirEditor(id));
+    if (revisaoEditor === revisaoTela && estado.sessao) mostrarFalha(regiao, erro, () => abrirEditor(id, rascunhoSalvo));
   }
 }
 
+function iconeBalcao(tipo) {
+  const desenhos = {
+    lanche: 'M4 12a8 7 0 0 1 16 0H4ZM3 15h18M4 18h16l-1 3H5l-1-3ZM10 9h.01M14 9h.01',
+    bebida: 'M6 8h12l-2 13H8L6 8ZM12 8l2-5 4-1M5 8h14',
+    editar: 'M4 20l4-.8L20 7l-3-3L5 16l-1 4ZM15 6l3 3',
+    remover: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7',
+    fechar: 'm6 6 12 12M18 6 6 18',
+    expandir: 'm5 15 7-7 7 7'
+  };
+  if (!Object.hasOwn(desenhos, tipo)) return null;
+  const namespace = 'http://www.w3.org/2000/svg';
+  const icone = document.createElementNS(namespace, 'svg');
+  const desenho = document.createElementNS(namespace, 'path');
+  icone.setAttribute('viewBox', '0 0 24 24');
+  icone.setAttribute('aria-hidden', 'true');
+  desenho.setAttribute('d', desenhos[tipo]);
+  icone.append(desenho);
+  return icone;
+}
+
+function botaoComIcone(tipo, rotulo, acao, classe = '') {
+  const controle = botao('', acao, `acao-item-resumo ${classe}`.trim());
+  controle.setAttribute('aria-label', rotulo);
+  controle.title = rotulo;
+  controle.append(iconeBalcao(tipo));
+  return controle;
+}
+
+function desenharCardapioPedido() {
+  const painel = elemento('section', null, 'cardapio-pedido');
+  painel.setAttribute('aria-label', 'Cardápio');
+  const grade = elemento('div', null, 'escolhas-catalogo');
+  const filtros = elemento('div', null, 'acoes filtros-cardapio');
+  filtros.setAttribute('role', 'group');
+  filtros.setAttribute('aria-label', 'Categorias do cardápio');
+  const ids = new Set(estado.catalogo.produtos.map(produto => produto.categoriaId));
+  const categorias = estado.catalogo.categorias.filter(categoria => ids.has(categoria.id));
+  for (const categoria of categorias) {
+    const tipo = categoria.nome.trim().toLowerCase();
+    const rotulos = { lanche: 'Lanches', bebida: 'Bebidas' };
+    const filtro = botao(rotulos[tipo] || categoria.nome, () => {
+      estado.filtroCardapio = categoria.id;
+      desenharEditor();
+      conteudo.querySelector('.filtros-cardapio [aria-pressed=true]')?.focus({ preventScroll: true });
+    });
+    const icone = iconeBalcao(tipo);
+    if (icone) filtro.prepend(icone);
+    filtro.setAttribute('aria-pressed', String((estado.filtroCardapio ?? null) === categoria.id));
+    filtros.append(filtro);
+  }
+  painel.append(filtros);
+  const produtos = estado.catalogo.produtos.filter(produto => estado.filtroCardapio == null || produto.categoriaId === estado.filtroCardapio);
+  for (const produto of produtos) {
+    const categoria = categoriaProduto(produto.id);
+    const temOpcoes = (categoria === 'lanche' && estado.catalogo.adicionais.length > 0) ||
+      (categoria === 'bebida' && estado.catalogo.tamanhosbebida.length > 0);
+    const adicionar = botao('', () => escolherOpcoesProduto(produto, categoria), 'escolha-catalogo');
+    const foto = fotoCatalogo(produto.nome, fotosProdutos);
+    adicionar.dataset.produtoId = produto.id;
+    adicionar.classList.toggle('com-foto', Boolean(foto));
+    if (foto) adicionar.append(foto);
+    const dados = elemento('span', null, 'dados-produto');
+    dados.append(elemento('strong', produto.nome), elemento('span', moeda(produto.preco)), elemento('span', 'Adicionar', 'acao-produto'));
+    dados.append(elemento('small', temOpcoes ? (categoria === 'lanche' ? 'Quantidade e adicionais' : 'Quantidade e tamanho') : 'Escolher quantidade'));
+    adicionar.append(dados);
+    adicionar.setAttribute('aria-label', 'Escolher opções de ' + produto.nome);
+    adicionar.setAttribute('aria-haspopup', 'dialog');
+    grade.append(adicionar);
+  }
+  if (!estado.catalogo.produtos.length) {
+    painel.append(elemento('p', 'O cardápio está vazio. Cadastre produtos para montar pedidos.', 'vazio'));
+  } else {
+    painel.append(grade);
+  }
+  return painel;
+}
+
+function incluirProdutoNaComanda(produto, quantidade, tamanhoBebidaId, adicionais) {
+  const item = { produtoId: produto.id, quantidade, tamanhoBebidaId, adicionais };
+  const linhaVazia = estado.rascunho.findIndex(linha => !linha.produtoId);
+  if (linhaVazia >= 0) estado.rascunho[linhaVazia] = item;
+  else estado.rascunho.push(item);
+  desenharEditor();
+  conteudo.querySelector(`[data-produto-id="${produto.id}"]`)?.focus({ preventScroll: true });
+  obter('estado-comanda').textContent = produto.nome + ' adicionado à comanda.';
+}
+
+function criarControleQuantidade(rotulo, inicial, minimo, maximo) {
+  const grupo = elemento('div', null, 'controle-quantidade');
+  const input = elemento('input');
+  input.type = 'number';
+  input.inputMode = 'numeric';
+  input.value = inicial;
+  input.min = minimo;
+  input.max = maximo;
+  input.required = true;
+  input.setAttribute('aria-label', rotulo);
+
+  const diminuir = botao('−', () => alterar(-1));
+  diminuir.setAttribute('aria-label', 'Diminuir ' + rotulo.toLowerCase());
+  const aumentar = botao('+', () => alterar(1));
+  aumentar.setAttribute('aria-label', 'Aumentar ' + rotulo.toLowerCase());
+  function alterar(passo) {
+    const atual = Number.isInteger(input.valueAsNumber) ? input.valueAsNumber : minimo;
+    input.value = Math.min(maximo, Math.max(minimo, atual + passo));
+  }
+  grupo.append(diminuir, input, aumentar);
+  return { grupo, input };
+}
+
+function escolherOpcoesProduto(produto, categoria, indice = null) {
+  const dialogo = obter('dialogo');
+  const item = indice === null ? null : estado.rascunho[indice];
+  const cabecalho = elemento('div', null, 'detalhe-titulo');
+  const titulo = elemento('h2', item ? 'Editar ' + produto.nome : produto.nome);
+  titulo.id = 'titulo-opcoes-produto';
+  cabecalho.append(titulo, botao('Cancelar', () => dialogo.close()));
+  const formulario = elemento('form', null, 'opcoes-produto');
+  const quantidade = criarControleQuantidade('Quantidade de ' + produto.nome, item?.quantidade ?? 1, 1, 1000);
+  const linhaQuantidade = elemento('div', null, 'opcao-produto quantidade-produto');
+  linhaQuantidade.append(elemento('strong', 'Quantidade'), quantidade.grupo);
+  formulario.append(linhaQuantidade);
+  const grupo = elemento('fieldset');
+  const lanche = categoria === 'lanche';
+  grupo.append(elemento('legend', lanche ? 'Adicionais (opcional)' : 'Tamanho'));
+  const extras = [];
+  const opcoes = lanche
+    ? estado.catalogo.adicionais
+    : categoria === 'bebida' && estado.catalogo.tamanhosbebida.length
+      ? [{ id: '', descricao: 'Sem tamanho', acrescimo: 0 }, ...estado.catalogo.tamanhosbebida]
+      : [];
+
+  if (lanche && opcoes.length) {
+    grupo.append(elemento('p', 'Informe o total de cada adicional para os lanches desta linha.', 'secundario'));
+  }
+
+  for (const opcao of opcoes) {
+    const escolha = elemento(lanche ? 'div' : 'label', null, lanche ? 'opcao-produto opcao-adicional' : 'opcao-produto');
+    if (lanche) {
+      const foto = fotoCatalogo(opcao.nome, fotosAdicionais);
+      if (foto) escolha.append(foto);
+      const descricao = elemento('span', null, 'descricao-adicional');
+      descricao.append(elemento('strong', opcao.nome), elemento('small', '+' + moeda(opcao.preco) + ' por unidade'));
+      const quantidadeAtual = item?.adicionais.find(adicional => adicional.adicionalId === opcao.id)?.quantidade ?? 0;
+      const controle = criarControleQuantidade('Quantidade de ' + opcao.nome, quantidadeAtual, 0, 10000);
+      extras.push({ id: opcao.id, input: controle.input });
+      escolha.append(descricao, controle.grupo);
+    } else {
+      const controle = elemento('input');
+      controle.type = 'radio';
+      controle.name = 'tamanho';
+      controle.value = opcao.id;
+      controle.checked = opcao.id === (item?.tamanhoBebidaId ?? '');
+      escolha.append(controle, elemento('span', opcao.descricao));
+      if (opcao.id !== '') escolha.append(elemento('strong', '+' + moeda(opcao.acrescimo)));
+    }
+    grupo.append(escolha);
+  }
+
+  const adicionar = elemento('button', item ? 'Salvar item' : 'Adicionar à comanda', 'principal');
+  adicionar.type = 'submit';
+  if (opcoes.length) formulario.append(grupo);
+  formulario.append(adicionar);
+  formulario.addEventListener('submit', evento => {
+    evento.preventDefault();
+    const dados = new FormData(formulario);
+    const unidades = quantidade.input.valueAsNumber;
+    const adicionais = extras.filter(extra => extra.input.valueAsNumber > 0)
+      .map(extra => ({ adicionalId: extra.id, quantidade: extra.input.valueAsNumber }));
+    const totalAdicionais = adicionais.reduce((soma, adicional) => soma + adicional.quantidade, 0);
+    if (totalAdicionais > unidades * 10) {
+      erro.textContent = 'O limite é de 10 adicionais por unidade de lanche.';
+      return;
+    }
+    dialogo.close();
+    const tamanho = Number(dados.get('tamanho')) || null;
+    if (item) {
+      Object.assign(item, { quantidade: unidades, tamanhoBebidaId: tamanho, adicionais });
+      desenharEditor();
+      const resumo = obter('comanda-mobile').open ? obter('itens-comanda-mobile') : obter('resumo-pedido');
+      resumo.querySelector(`[data-editar-item="${indice}"]`)?.focus({ preventScroll: true });
+      obter('estado-comanda').textContent = produto.nome + ' atualizado.';
+    } else {
+      incluirProdutoNaComanda(produto, unidades, tamanho, adicionais);
+    }
+  });
+  const erro = elemento('p', '', 'erro');
+  erro.setAttribute('role', 'alert');
+  formulario.insertBefore(erro, adicionar);
+  obter('dialogo-conteudo').replaceChildren(cabecalho, formulario);
+  dialogo.setAttribute('aria-labelledby', titulo.id);
+  dialogo.addEventListener('close', () => dialogo.removeAttribute('aria-labelledby'), { once: true });
+  dialogo.showModal();
+}
+
 function desenharEditor() {
-  tituloPagina(estado.pedidoId ? `Editar pedido #${estado.pedidoId}` : 'Novo pedido', 'Monte a comanda antes de registrar.');
-  const grade = elemento('div', null, 'grade-pedidos');
+  tituloPagina(estado.pedidoId ? `Editar pedido #${estado.pedidoId}` : 'Novo pedido');
+  const grade = elemento('div', null, 'editor-balcao');
   const formulario = elemento('form');
   formulario.id = 'form-pedido';
   if (estado.pedidoId) formulario.append(elemento('p', 'Ao salvar, todos os itens serão recalculados com os preços atuais do cardápio. A data original será mantida.', 'nota'));
+  formulario.append(desenharCardapioPedido());
+  const revisao = elemento('details', null, 'revisao-comanda');
+  revisao.id = 'revisao-comanda';
+  revisao.open = estado.comandaAberta;
+  revisao.addEventListener('toggle', () => {
+    if (revisao.isConnected) estado.comandaAberta = revisao.open;
+  });
+  revisao.append(elemento('summary', 'Itens da comanda'));
   const linhas = elemento('div');
   estado.rascunho.forEach((item, indice) => linhas.append(desenharLinha(item, indice)));
   if (!estado.rascunho.length) linhas.append(elemento('p', 'A comanda está vazia. Adicione um produto.', 'vazio'));
-  formulario.append(linhas);
+  revisao.append(linhas);
   const rodape = elemento('div', null, 'rodape-editor');
   rodape.append(botao('Adicionar produto', () => {
     estado.rascunho.push({ produtoId: '', quantidade: 1, tamanhoBebidaId: null, adicionais: [] });
     desenharEditor();
     document.querySelectorAll('.campos-linha select')[estado.rascunho.length - 1]?.focus();
   }), botao('Cancelar', () => { estado.rascunho = []; navegar('pedidos'); }, 'texto'));
-  formulario.append(rodape);
+  revisao.append(rodape);
+  formulario.append(revisao);
   const erro = elemento('p', '', 'erro');
   erro.id = 'erro-pedido';
   erro.setAttribute('role', 'alert');
   formulario.append(erro);
+  formulario.addEventListener('invalid', () => {
+    revisao.open = true;
+    estado.comandaAberta = true;
+  }, true);
   formulario.addEventListener('submit', salvarPedido);
   const resumo = elemento('aside', null, 'resumo');
   resumo.id = 'resumo-pedido';
-  grade.append(formulario, resumo);
+  const painelComanda = elemento('section', null, 'painel-comanda');
+  painelComanda.setAttribute('aria-label', 'Comanda e finalização');
+  const pagamento = elemento('div', null, 'pagamento-comanda');
+  pagamento.id = 'pagamento-comanda';
+  painelComanda.append(resumo, pagamento);
+  const rodapeComanda = elemento('footer');
+  rodapeComanda.id = 'rodape-comanda';
+  const estadoComanda = elemento('p', '', 'somente-leitor');
+  estadoComanda.id = 'estado-comanda';
+  estadoComanda.setAttribute('role', 'status');
+  const areaCardapio = elemento('div', null, 'area-cardapio');
+  areaCardapio.append(formulario, rodapeComanda);
+  grade.append(areaCardapio, painelComanda, estadoComanda);
   conteudo.append(grade);
   atualizarEstimativa();
+}
+
+const fotosProdutos = {
+  'x-burguer': ['lanches-recortes', 0],
+  'x-salada': ['lanches-recortes', 1],
+  'x-bacon': ['lanches-recortes', 2],
+  'coca-cola': ['cardapio', 3],
+  'suco de laranja': ['cardapio', 4],
+  'agua mineral': ['adicionais', 3]
+};
+
+const fotosAdicionais = {
+  'queijo extra': ['adicionais', 0],
+  'bacon extra': ['adicionais', 1],
+  'hamburguer extra': ['adicionais', 2]
+};
+
+function fotoCatalogo(nome, fotos) {
+  const imagem = elemento('span', null, 'foto-catalogo');
+  imagem.setAttribute('aria-hidden', 'true');
+  const chave = nome.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (!Object.hasOwn(fotos, chave)) return null;
+
+  const [arquivo, posicao] = fotos[chave];
+  imagem.classList.toggle('foto-recortada', arquivo === 'lanches-recortes');
+  imagem.style.backgroundImage = 'url(ak-' + arquivo + '.png)';
+  imagem.style.backgroundPosition = (posicao % 3) * 50 + '% ' + Math.floor(posicao / 3) * 100 + '%';
+  return imagem;
+}
+
+function seletorComFotos(grupo, registros, fotos, titulo) {
+  const dialogo = obter('dialogo');
+  const corpo = obter('dialogo-conteudo');
+  const abrir = botao(titulo, () => {
+    let selecionou = false;
+    const cabecalho = elemento('div', null, 'detalhe-titulo');
+    const heading = elemento('h2', titulo);
+    heading.id = 'titulo-escolha-catalogo';
+    cabecalho.append(heading, botaoComIcone('fechar', 'Fechar seleção', () => dialogo.close(), 'fechar-dialogo'));
+    const grade = elemento('div', null, 'escolhas-catalogo');
+    for (const registro of registros) {
+      const escolher = botao('', () => {
+        const indice = [...document.querySelectorAll('#form-pedido select')].indexOf(grupo.select);
+        selecionou = true;
+        grupo.select.value = registro.id;
+        dialogo.close();
+        grupo.select.dispatchEvent(new Event('change', { bubbles: true }));
+        document.querySelectorAll('#form-pedido select')[indice]?.focus();
+      }, 'escolha-catalogo');
+      const imagem = fotoCatalogo(registro.nome, fotos);
+      if (imagem) escolher.append(imagem);
+      escolher.append(elemento('strong', registro.nome), elemento('span', moeda(registro.preco)));
+      grade.append(escolher);
+    }
+    if (!registros.length) grade.append(elemento('p', 'Nenhum cadastro disponível.'));
+    corpo.replaceChildren(cabecalho, grade);
+    dialogo.setAttribute('aria-labelledby', heading.id);
+    dialogo.addEventListener('close', () => {
+      dialogo.removeAttribute('aria-labelledby');
+      if (!selecionou && abrir.isConnected) abrir.focus();
+    }, { once: true });
+    dialogo.showModal();
+  }, 'texto abrir-catalogo');
+  abrir.setAttribute('aria-haspopup', 'dialog');
+  grupo.grupo.append(abrir);
 }
 
 function desenharLinha(item, indice) {
@@ -359,6 +834,7 @@ function desenharLinha(item, indice) {
   const campos = elemento('div', null, 'campos-linha');
   const produto = seletor('Produto', estado.catalogo.produtos.map(produto => ({ id: produto.id, nome: `${produto.nome} · ${moeda(produto.preco)}` })), item.produtoId);
   produto.select.required = true;
+  seletorComFotos(produto, estado.catalogo.produtos, fotosProdutos, 'Abrir cardápio');
   produto.select.addEventListener('change', () => {
     item.produtoId = Number(produto.select.value);
     item.adicionais = [];
@@ -386,6 +862,7 @@ function desenharLinha(item, indice) {
       const linhaAdicional = elemento('div', null, 'adicional');
       const escolha = seletor('Adicional', estado.catalogo.adicionais.map(opcao => ({ id: opcao.id, nome: `${opcao.nome} · ${moeda(opcao.preco)}` })), adicional.adicionalId);
       escolha.select.required = true;
+      seletorComFotos(escolha, estado.catalogo.adicionais, fotosAdicionais, 'Ver adicionais');
       escolha.select.addEventListener('change', () => { adicional.adicionalId = Number(escolha.select.value); atualizarEstimativa(); });
       const quantidadeAdicional = campo('Quantidade total', 'number', adicional.quantidade);
       quantidadeAdicional.input.required = true;
@@ -401,31 +878,136 @@ function desenharLinha(item, indice) {
   return linha;
 }
 
-function calcularEstimativa() {
-  let subtotal = 0;
-  for (const item of estado.rascunho) {
-    const produto = estado.catalogo.produtos.find(produto => produto.id === Number(item.produtoId));
-    const tamanho = estado.catalogo.tamanhosbebida.find(tamanho => tamanho.id === Number(item.tamanhoBebidaId));
-    subtotal += (centavos(produto?.preco) + centavos(tamanho?.acrescimo)) * (item.quantidade || 0);
-    for (const adicional of item.adicionais) {
-      const opcao = estado.catalogo.adicionais.find(opcao => opcao.id === Number(adicional.adicionalId));
-      subtotal += centavos(opcao?.preco) * (adicional.quantidade || 0);
-    }
+function subtotalItem(item, produto) {
+  const tamanho = estado.catalogo.tamanhosbebida.find(tamanho => tamanho.id === Number(item.tamanhoBebidaId));
+  let subtotal = (centavos(produto?.preco) + centavos(tamanho?.acrescimo)) * (item.quantidade || 0);
+  for (const adicional of item.adicionais) {
+    const opcao = estado.catalogo.adicionais.find(opcao => opcao.id === Number(adicional.adicionalId));
+    subtotal += centavos(opcao?.preco) * (adicional.quantidade || 0);
   }
+  return subtotal;
+}
+
+function calcularEstimativa() {
+  const subtotal = estado.rascunho.reduce((soma, item) => {
+    const produto = estado.catalogo.produtos.find(produto => produto.id === Number(item.produtoId));
+    return soma + subtotalItem(item, produto);
+  }, 0);
   const desconto = subtotal >= 3000 ? Math.round(subtotal * 0.1) : 0;
   return { subtotal, desconto, total: subtotal - desconto };
 }
 
+function montarItensResumo(destino) {
+  const lista = elemento('ul', null, 'linhas-resumo');
+  estado.rascunho.forEach((item, indice) => {
+    const produto = estado.catalogo.produtos.find(produto => produto.id === Number(item.produtoId));
+    if (!produto) return;
+    const linha = elemento('li', null, 'item-resumo');
+    const nome = elemento('span', null, 'produto-resumo');
+    const foto = fotoCatalogo(produto.nome, fotosProdutos);
+    if (foto) nome.append(foto);
+    const descricao = elemento('span');
+    descricao.append(elemento('strong', produto.nome));
+    const tamanho = estado.catalogo.tamanhosbebida.find(tamanho => tamanho.id === item.tamanhoBebidaId);
+    if (tamanho) descricao.append(elemento('small', tamanho.descricao));
+    nome.append(descricao);
+    const quantidade = elemento('span', null, 'quantidade-resumo');
+    const alterar = (rotulo, passo, acao) => {
+      const controle = botao(rotulo, () => {
+        item.quantidade = Math.min(1000, Math.max(1, (item.quantidade || 0) + passo));
+        document.querySelectorAll('.campos-linha input')[indice].value = item.quantidade;
+        atualizarEstimativa();
+        const linhaAtual = destino.querySelectorAll('.item-resumo')[indiceVisivel];
+        (linhaAtual?.querySelector(`[data-passo="${passo}"]:not(:disabled)`) ||
+          linhaAtual?.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
+      });
+      controle.dataset.passo = passo;
+      controle.setAttribute('aria-label', acao + ' ' + produto.nome);
+      controle.disabled = passo < 0 ? item.quantidade <= 1 : item.quantidade >= 1000;
+      return controle;
+    };
+    const indiceVisivel = lista.children.length;
+    quantidade.append(alterar('−', -1, 'Diminuir quantidade de'), elemento('strong', item.quantidade), alterar('+', 1, 'Aumentar quantidade de'));
+    const acoes = elemento('div', null, 'acoes-item-resumo');
+    const editar = botao('', () => escolherOpcoesProduto(produto, categoriaProduto(produto.id), indice), 'acao-item-resumo');
+    editar.setAttribute('aria-label', 'Editar ' + produto.nome);
+    editar.setAttribute('aria-haspopup', 'dialog');
+    editar.dataset.editarItem = indice;
+    editar.append(iconeBalcao('editar'));
+    const remover = botao('', () => {
+      estado.rascunho.splice(indice, 1);
+      desenharEditor();
+      const resumo = obter('comanda-mobile').open ? obter('itens-comanda-mobile') : obter('resumo-pedido');
+      const botoes = resumo.querySelectorAll('[data-editar-item]');
+      const alternativa = obter('comanda-mobile').open
+        ? obter('comanda-mobile').querySelector('button')
+        : conteudo.querySelector('.escolha-catalogo') || conteudo;
+      (botoes[Math.min(indiceVisivel, botoes.length - 1)] || alternativa).focus({ preventScroll: true });
+      obter('estado-comanda').textContent = produto.nome + ' removido da comanda.';
+    }, 'acao-item-resumo perigo');
+    remover.setAttribute('aria-label', 'Remover ' + produto.nome + ' da comanda');
+    remover.append(iconeBalcao('remover'));
+    acoes.append(editar, remover);
+    linha.append(nome, quantidade, elemento('strong', moeda(subtotalItem(item, produto) / 100), 'preco-resumo'), acoes);
+    lista.append(linha);
+  });
+  return lista.children.length ? lista : elemento('p', 'A comanda está vazia.', 'linhas-resumo');
+}
+
+function atualizarComandaMobile(valores) {
+  const lista = obter('itens-comanda-mobile');
+  lista.replaceChildren(montarItensResumo(lista));
+  obter('total-comanda-mobile').replaceChildren(...linhasTotalComanda(valores));
+}
+
+function linhasTotalComanda(valores) {
+  const linhas = [];
+  if (valores.desconto) {
+    linhas.push(
+      linhaTotal('Subtotal', valores.subtotal / 100, 'subtotal-comanda'),
+      linhaTotal('Desconto de 10%', -valores.desconto / 100, 'desconto-comanda')
+    );
+  }
+  linhas.push(linhaTotal('Total estimado', valores.total / 100, 'total'));
+  return linhas;
+}
+
 function atualizarEstimativa() {
   if (salvandoPedido) return;
+  guardarSessao();
   const resumo = obter('resumo-pedido');
   const valores = calcularEstimativa();
-  resumo.replaceChildren(elemento('h2', 'Resumo da comanda'), linhaTotal('Subtotal', valores.subtotal / 100), linhaTotal('Desconto estimado', -valores.desconto / 100, valores.desconto ? 'desconto' : ''), linhaTotal('Total estimado', valores.total / 100, 'total'));
-  resumo.append(elemento('p', valores.desconto ? '10% de desconto estimado aplicado.' : '10% de desconto a partir de R$ 30,00.', 'secundario'), elemento('p', 'Estimativa com preços atuais. O valor confirmado será calculado ao salvar.', 'nota'));
-  const salvar = elemento('button', estado.pedidoId ? 'Salvar alterações' : 'Registrar pedido', 'principal');
+  const quantidade = estado.rascunho.reduce((total, item) => total + (item.produtoId ? item.quantidade || 0 : 0), 0);
+  const itens = elemento('div', null, 'itens-resumo');
+  const titulo = elemento('h2', 'Comanda', 'titulo-resumo');
+  const temProduto = estado.rascunho.some(item => item.produtoId);
+  const contagem = quantidade === 1 ? '1 item na comanda' : `${quantidade} itens na comanda`;
+  const conferir = temProduto ? botao('', () => {
+    atualizarComandaMobile(calcularEstimativa());
+    obter('comanda-mobile').showModal();
+  }, 'comanda-recolhida abrir-comanda') : elemento('div', null, 'comanda-recolhida');
+  const total = moeda(valores.total / 100);
+  conferir.append(
+    elemento('span', temProduto ? contagem : 'Comanda vazia'),
+    elemento('strong', total)
+  );
+  if (temProduto) {
+    conferir.setAttribute('aria-label', `Ver comanda, ${contagem}, total estimado ${total}`);
+    conferir.setAttribute('aria-haspopup', 'dialog');
+    conferir.setAttribute('aria-controls', 'comanda-mobile');
+    conferir.append(iconeBalcao('expandir'));
+  }
+  itens.append(montarItensResumo(resumo));
+  const totais = elemento('div', null, 'totais-comanda');
+  totais.append(...linhasTotalComanda(valores));
+  const salvar = elemento('button', estado.pedidoId ? 'Salvar alterações' : 'Finalizar pedido', 'principal');
   salvar.type = 'submit';
+  salvar.disabled = !temProduto;
   salvar.setAttribute('form', 'form-pedido');
-  resumo.append(salvar);
+  resumo.replaceChildren(titulo, itens);
+  obter('pagamento-comanda').replaceChildren(totais, salvar);
+  obter('rodape-comanda').replaceChildren(conferir);
+  if (obter('comanda-mobile').open) atualizarComandaMobile(valores);
 }
 
 function validarRascunho() {
@@ -456,7 +1038,7 @@ async function salvarPedido(evento) {
   try {
     validarRascunho();
     salvandoPedido = true;
-    document.querySelectorAll('#form-pedido input, #form-pedido select, #form-pedido button, #resumo-pedido button').forEach(controle => { controle.disabled = true; });
+    document.querySelectorAll('#form-pedido input, #form-pedido select, #form-pedido button, .painel-comanda button, #rodape-comanda button').forEach(controle => { controle.disabled = true; });
     if (salvar) salvar.textContent = 'Salvando…';
     const editando = estado.pedidoId !== null;
     const pedido = await api(editando ? `pedidos/${estado.pedidoId}` : 'pedidos', { method: editando ? 'PUT' : 'POST', body: { itens: estado.rascunho } });
@@ -469,10 +1051,10 @@ async function salvarPedido(evento) {
   } catch (erro) {
     if (estado.sessao !== sessaoDoPedido) return;
     salvandoPedido = false;
-    document.querySelectorAll('#form-pedido input, #form-pedido select, #form-pedido button, #resumo-pedido button').forEach(controle => { controle.disabled = false; });
+    document.querySelectorAll('#form-pedido input, #form-pedido select, #form-pedido button, .painel-comanda button, #rodape-comanda button').forEach(controle => { controle.disabled = false; });
     if (obter('erro-pedido')) { obter('erro-pedido').textContent = erro.message; obter('erro-pedido').scrollIntoView({ block: 'nearest' }); }
     else if (estado.sessao) informar(erro.message);
-    if (salvar) { salvar.disabled = false; salvar.textContent = estado.pedidoId ? 'Salvar alterações' : 'Registrar pedido'; }
+    if (salvar) { salvar.disabled = false; salvar.textContent = estado.pedidoId ? 'Salvar alterações' : 'Finalizar pedido'; }
   }
 }
 
@@ -492,10 +1074,15 @@ async function mostrarCatalogo(chave) {
 function desenharCatalogo(chave, regiao) {
   regiao.replaceChildren();
   const recurso = recursos[chave];
-  const grade = elemento('div', null, administrador() ? 'catalogo-grade' : '');
-  const lista = elemento('section');
+  const fotos = chave === 'produtos' ? fotosProdutos : chave === 'adicionais' ? fotosAdicionais : null;
+  const grade = elemento('div', null, administrador() ? 'catalogo-grade gestao-catalogo' : '');
+  const lista = elemento('section', null, 'painel lista-gestao');
   const topo = elemento('div', null, 'cabecalho-painel');
-  topo.append(elemento('h2', `${estado.catalogo[chave].length} cadastro(s)`), botao('Atualizar', () => mostrarCatalogo(chave), 'texto'));
+  const totalCadastros = estado.catalogo[chave].length;
+  const acoesLista = elemento('div', null, 'acoes');
+  acoesLista.append(botao('Atualizar', () => mostrarCatalogo(chave), 'texto'));
+  if (administrador()) acoesLista.append(botao(`Novo ${recurso.singular}`, () => abrirFormulario(), 'principal atalho-cadastro'));
+  topo.append(elemento('h2', `${totalCadastros} ${totalCadastros === 1 ? 'cadastro' : 'cadastros'}`), acoesLista);
   lista.append(topo);
   const filtro = campo(`Buscar ${recurso.singular}`);
   filtro.grupo.className = 'filtro';
@@ -504,26 +1091,60 @@ function desenharCatalogo(chave, regiao) {
   const resultados = elemento('div');
   lista.append(resultados);
   let formulario;
+  function abrirFormulario(registro = null, acionador = null) {
+    const anterior = formulario;
+    formulario = criarFormularioCatalogo(chave, registro, () => {
+      const anterior = formulario;
+      formulario = criarFormularioCatalogo(chave);
+      anterior.replaceWith(formulario);
+      acionador?.focus();
+    });
+    anterior.replaceWith(formulario);
+    formulario.querySelector('input,select')?.focus();
+  }
   function renderizarLista() {
     resultados.replaceChildren();
     const busca = filtro.input.value.toLocaleLowerCase('pt-BR');
     const registros = estado.catalogo[chave].filter(registro => String(registro.nome || registro.descricao).toLocaleLowerCase('pt-BR').includes(busca));
     if (!registros.length) { resultados.append(elemento('p', busca ? 'Nenhum cadastro corresponde à busca.' : `Nenhum ${recurso.singular} cadastrado.`, 'vazio')); return; }
-    const cabecalhos = recurso.campos.map(([nome, rotulo, tipo]) => ({ texto: rotulo, numero: tipo === 'decimal' }));
-    if (administrador()) cabecalhos.push({ texto: 'Ações' });
+    const cabecalhos = recurso.campos.map(([, rotulo, tipo]) => ({ texto: rotulo, numero: tipo === 'decimal' }));
+    if (administrador()) cabecalhos.push({ texto: 'Ações', acoes: true });
     const { area, corpo } = criarTabela(cabecalhos);
+    area.classList.add('tabela-gestao');
+    area.querySelector('table').setAttribute('role', 'table');
+    area.querySelector('thead tr').setAttribute('role', 'row');
+    corpo.setAttribute('role', 'rowgroup');
     for (const registro of registros) {
       const linha = elemento('tr');
-      recurso.campos.forEach(([nome, , tipo]) => {
+      linha.setAttribute('role', 'row');
+      recurso.campos.forEach(([nome, rotulo, tipo]) => {
         let valor = registro[nome];
         if (tipo === 'decimal') valor = moeda(valor);
         if (tipo === 'categoria') valor = estado.catalogo.categorias.find(categoria => categoria.id === registro.categoriaId)?.nome || 'Categoria indisponível';
-        linha.append(elemento('td', valor ?? '—', tipo === 'decimal' ? 'numero' : ''));
+        const celula = elemento('td', null, tipo === 'decimal' ? 'numero' : '');
+        celula.setAttribute('role', 'cell');
+        if (nome === 'nome' || nome === 'descricao') celula.classList.add('celula-identidade');
+        const legenda = elemento('span', rotulo, 'rotulo-celula');
+        legenda.setAttribute('aria-hidden', 'true');
+        const conteudoCelula = elemento('span', null, 'valor-celula');
+        const foto = nome === 'nome' && fotos ? fotoCatalogo(registro.nome, fotos) : null;
+        if (foto) {
+          celula.classList.add('celula-com-foto');
+          conteudoCelula.append(foto);
+        }
+        conteudoCelula.append(elemento('span', valor ?? '—'));
+        celula.append(legenda, conteudoCelula);
+        linha.append(celula);
       });
       if (administrador()) {
-        const acoes = elemento('td');
-        const grupo = elemento('div', null, 'acoes');
-        grupo.append(botao('Editar', () => { formulario.replaceWith(formulario = criarFormularioCatalogo(chave, regiao, registro)); formulario.querySelector('input,select')?.focus(); }, 'texto'), botao('Excluir', () => excluirCadastro(chave, registro), 'texto perigo'));
+        const acoes = elemento('td', null, 'celula-acoes coluna-acoes');
+        acoes.setAttribute('role', 'cell');
+        const grupo = elemento('div', null, 'acoes acoes-gestao');
+        const nome = registro.nome || registro.descricao;
+        grupo.append(
+          botaoComIcone('editar', 'Editar ' + nome, evento => abrirFormulario(registro, evento.currentTarget)),
+          botaoComIcone('remover', 'Excluir ' + nome, () => excluirCadastro(chave, registro), 'perigo')
+        );
         acoes.append(grupo);
         linha.append(acoes);
       }
@@ -534,11 +1155,11 @@ function desenharCatalogo(chave, regiao) {
   filtro.input.addEventListener('input', renderizarLista);
   renderizarLista();
   grade.append(lista);
-  if (administrador()) { formulario = criarFormularioCatalogo(chave, regiao); grade.append(formulario); }
+  if (administrador()) { formulario = criarFormularioCatalogo(chave); grade.append(formulario); }
   regiao.append(grade);
 }
 
-function criarFormularioCatalogo(chave, regiao, registro = null) {
+function criarFormularioCatalogo(chave, registro = null, aoCancelar = null) {
   const recurso = recursos[chave];
   const formulario = elemento('form', null, 'painel form-catalogo');
   let salvando = false;
@@ -564,7 +1185,7 @@ function criarFormularioCatalogo(chave, regiao, registro = null) {
   const salvar = elemento('button', registro ? 'Salvar alterações' : 'Cadastrar', 'principal');
   salvar.type = 'submit';
   acoes.append(salvar);
-  if (registro) acoes.append(botao('Cancelar', () => desenharCatalogo(chave, regiao), 'texto'));
+  if (registro) acoes.append(botao('Cancelar', aoCancelar, 'texto'));
   formulario.append(erro, acoes);
   formulario.addEventListener('submit', async evento => {
     evento.preventDefault();
@@ -599,3 +1220,5 @@ async function excluirCadastro(chave, registro) {
   try { await api(`${chave}/${registro.id}`, { method: 'DELETE' }); informar('Cadastro excluído.'); await mostrarCatalogo(chave); }
   catch (erro) { informar(erro.message); }
 }
+
+restaurarSessao();
