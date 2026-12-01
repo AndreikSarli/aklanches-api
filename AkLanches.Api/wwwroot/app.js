@@ -564,7 +564,13 @@ function desenharCardapioPedido() {
   }
   painel.append(filtros);
   const produtos = estado.catalogo.produtos.filter(produto => estado.filtroCardapio == null || produto.categoriaId === estado.filtroCardapio);
+  const contagemPorNome = new Map();
   for (const produto of produtos) {
+    const nome = produto.nome.trim().toLocaleLowerCase('pt-BR');
+    contagemPorNome.set(nome, (contagemPorNome.get(nome) || 0) + 1);
+  }
+  for (const produto of produtos) {
+    const nomeDuplicado = contagemPorNome.get(produto.nome.trim().toLocaleLowerCase('pt-BR')) > 1;
     const categoria = categoriaProduto(produto.id);
     const temOpcoes = (categoria === 'lanche' && estado.catalogo.adicionais.length > 0) ||
       (categoria === 'bebida' && estado.catalogo.tamanhosbebida.length > 0);
@@ -575,9 +581,10 @@ function desenharCardapioPedido() {
     if (foto) adicionar.append(foto);
     const dados = elemento('span', null, 'dados-produto');
     dados.append(elemento('strong', produto.nome), elemento('span', moeda(produto.preco)), elemento('span', 'Adicionar', 'acao-produto'));
+    if (nomeDuplicado) dados.append(elemento('small', 'Código ' + produto.codigo));
     dados.append(elemento('small', temOpcoes ? (categoria === 'lanche' ? 'Quantidade e adicionais' : 'Quantidade e tamanho') : 'Escolher quantidade'));
     adicionar.append(dados);
-    adicionar.setAttribute('aria-label', 'Escolher opções de ' + produto.nome);
+    adicionar.setAttribute('aria-label', 'Escolher opções de ' + produto.nome + (nomeDuplicado ? ', código ' + produto.codigo : ''));
     adicionar.setAttribute('aria-haspopup', 'dialog');
     grade.append(adicionar);
   }
