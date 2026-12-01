@@ -1654,8 +1654,46 @@ main:has(.editor-balcao) .titulo h1 {
   clip-path: inset(50%);
 }
 
+dialog:has(.opcoes-produto) {
+  overflow: hidden;
+  padding: 0;
+}
+
+#dialogo-conteudo:has(.opcoes-produto) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(85dvh - 2px);
+}
+
+.cabecalho-opcoes-produto {
+  align-items: center;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cabecalho-opcoes-produto h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cancelar-opcoes {
+  flex-shrink: 0;
+  min-height: 44px;
+  color: var(--muted);
+}
+
 .opcoes-produto {
   container-type: inline-size;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+
+.campos-opcoes-produto {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 16px;
 }
 
 .opcoes-produto fieldset {
@@ -1704,35 +1742,52 @@ main:has(.editor-balcao) .titulo h1 {
   margin: 0;
 }
 
-.opcoes-produto > .principal {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
+.rodape-opcoes-produto {
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+}
+
+.rodape-opcoes-produto .erro {
+  margin: 0 0 8px;
+}
+
+.rodape-opcoes-produto .principal {
   min-height: 44px;
   width: 100%;
 }
 
 .quantidade-produto {
   justify-content: space-between;
-  margin-top: 14px;
 }
 
 .controle-quantidade {
   display: grid;
-  grid-template-columns: 44px 50px 44px;
+  grid-template-columns: 44px 48px 44px;
   align-items: center;
-  gap: 3px;
   flex-shrink: 0;
 }
 
 .controle-quantidade button, .controle-quantidade input {
   min-height: 44px;
-  padding: 4px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  font-size: 16px;
   text-align: center;
+}
+
+.controle-quantidade button {
+  background: linear-gradient(#f1f2f4, #f1f2f4) center / 28px 28px no-repeat;
+}
+
+.controle-quantidade button:active {
+  background-image: linear-gradient(#e1e4e8, #e1e4e8);
 }
 
 .controle-quantidade input {
   appearance: textfield;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 
 .controle-quantidade input::-webkit-inner-spin-button,
@@ -1790,20 +1845,6 @@ main:has(.editor-balcao) .titulo h1 {
   .opcao-adicional .controle-quantidade {
     grid-column: 1 / -1;
     justify-self: end;
-  }
-
-  .controle-quantidade {
-    grid-template-columns: 44px 40px 44px;
-    gap: 0;
-  }
-
-  .controle-quantidade button {
-    border-color: transparent;
-    background: linear-gradient(#f1f2f4, #f1f2f4) center / 28px 28px no-repeat;
-  }
-
-  .controle-quantidade button:active {
-    background-image: linear-gradient(#e1e4e8, #e1e4e8);
   }
 
   .opcoes-produto fieldset > p {

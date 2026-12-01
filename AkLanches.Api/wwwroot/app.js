@@ -632,15 +632,18 @@ function criarControleQuantidade(rotulo, inicial, minimo, maximo) {
 function escolherOpcoesProduto(produto, categoria, indice = null) {
   const dialogo = obter('dialogo');
   const item = indice === null ? null : estado.rascunho[indice];
-  const cabecalho = elemento('div', null, 'detalhe-titulo');
+  const cabecalho = elemento('div', null, 'detalhe-titulo cabecalho-opcoes-produto');
   const titulo = elemento('h2', item ? 'Editar ' + produto.nome : produto.nome);
   titulo.id = 'titulo-opcoes-produto';
-  cabecalho.append(titulo, botao('Cancelar', () => dialogo.close()));
+  titulo.tabIndex = -1;
+  titulo.setAttribute('autofocus', '');
+  cabecalho.append(titulo, botao('Cancelar', () => dialogo.close(), 'texto cancelar-opcoes'));
   const formulario = elemento('form', null, 'opcoes-produto');
+  const campos = elemento('div', null, 'campos-opcoes-produto');
   const quantidade = criarControleQuantidade('Quantidade de ' + produto.nome, item?.quantidade ?? 1, 1, 1000);
   const linhaQuantidade = elemento('div', null, 'opcao-produto quantidade-produto');
   linhaQuantidade.append(elemento('strong', 'Quantidade'), quantidade.grupo);
-  formulario.append(linhaQuantidade);
+  campos.append(linhaQuantidade);
   const grupo = elemento('fieldset');
   const lanche = categoria === 'lanche';
   grupo.append(elemento('legend', lanche ? 'Adicionais (opcional)' : 'Tamanho'));
@@ -680,8 +683,12 @@ function escolherOpcoesProduto(produto, categoria, indice = null) {
 
   const adicionar = elemento('button', item ? 'Salvar item' : 'Adicionar à comanda', 'principal');
   adicionar.type = 'submit';
-  if (opcoes.length) formulario.append(grupo);
-  formulario.append(adicionar);
+  if (opcoes.length) campos.append(grupo);
+  const rodape = elemento('div', null, 'rodape-opcoes-produto');
+  const erro = elemento('p', '', 'erro');
+  erro.setAttribute('role', 'alert');
+  rodape.append(erro, adicionar);
+  formulario.append(campos, rodape);
   formulario.addEventListener('submit', evento => {
     evento.preventDefault();
     const dados = new FormData(formulario);
@@ -705,9 +712,6 @@ function escolherOpcoesProduto(produto, categoria, indice = null) {
       incluirProdutoNaComanda(produto, unidades, tamanho, adicionais);
     }
   });
-  const erro = elemento('p', '', 'erro');
-  erro.setAttribute('role', 'alert');
-  formulario.insertBefore(erro, adicionar);
   obter('dialogo-conteudo').replaceChildren(cabecalho, formulario);
   dialogo.setAttribute('aria-labelledby', titulo.id);
   dialogo.addEventListener('close', () => dialogo.removeAttribute('aria-labelledby'), { once: true });
