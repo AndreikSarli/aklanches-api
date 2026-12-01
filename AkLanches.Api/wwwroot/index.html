@@ -5,21 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#f3f3f0">
   <title>AK Lanches · Pedidos</title>
-  <link rel="stylesheet" href="styles.css">
-  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="styles.css?v=divisoria-centralizada">
+  <script src="app.js?v=alinhamento-paginas" defer></script>
 </head>
 <body>
-  <section id="login" class="acesso">
+  <section id="login" class="acesso" aria-labelledby="titulo-login">
     <div class="marca"><img src="ak-logo.png" alt="AK Lanches" width="104" height="66"></div>
-    <form id="form-login" class="painel formulario-login">
-      <h1>Entrar no balcão</h1>
-      <p class="secundario">Acesso ao sistema de pedidos</p>
+    <form id="form-login" class="formulario-login">
+      <h1 id="titulo-login">Entrar no sistema</h1>
+      <p class="secundario">Acesso para operadores e administradores</p>
       <label for="nome">Nome</label><input id="nome" name="nome" autocomplete="username" autocapitalize="none" autocorrect="off" required maxlength="50">
-      <label for="senha">Senha</label><input id="senha" name="senha" type="password" autocomplete="current-password" required maxlength="256">
+      <label for="senha">Senha</label>
+      <div class="campo-senha">
+        <input id="senha" name="senha" type="password" autocomplete="current-password" required maxlength="256">
+        <button id="exibir-senha" type="button" aria-label="Mostrar senha" aria-pressed="false" aria-controls="senha">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="traco-senha" d="m4 4 16 16"/></svg>
+        </button>
+      </div>
       <p id="erro-login" role="alert" class="erro"></p>
       <button class="principal" type="submit">Entrar</button>
+      <p class="secundario orientacao-login">Use o acesso fornecido pelo administrador.</p>
     </form>
-    <p class="secundario">Use o acesso fornecido pelo administrador.</p>
   </section>
   <div id="aplicacao" class="estrutura" hidden>
     <aside class="lateral">

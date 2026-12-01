@@ -203,8 +203,17 @@ document.addEventListener('keydown', evento => {
     obter('menu').focus();
   }
 });
+obter('exibir-senha').addEventListener('click', evento => {
+  const senha = obter('senha');
+  const exibir = senha.type === 'password';
+  senha.type = exibir ? 'text' : 'password';
+  evento.currentTarget.setAttribute('aria-pressed', String(exibir));
+});
+
 obter('form-login').addEventListener('submit', async evento => {
   evento.preventDefault();
+  obter('senha').type = 'password';
+  obter('exibir-senha').setAttribute('aria-pressed', 'false');
   const entrar = evento.submitter;
   entrar.disabled = true;
   entrar.textContent = 'Entrando…';
@@ -218,6 +227,11 @@ obter('form-login').addEventListener('submit', async evento => {
 
 function criarNavegacao() {
   obter('navegacao').replaceChildren();
+  if (administrador()) {
+    const gestao = botao('Gestão', () => navegar('gestao'));
+    gestao.dataset.tela = 'gestao';
+    obter('navegacao').append(gestao);
+  }
   const novoPedido = botao('Novo pedido', () => {
     if (estado.tela === 'editor') marcarTela('editor');
     else abrirEditor();
@@ -226,7 +240,6 @@ function criarNavegacao() {
   obter('navegacao').append(novoPedido);
   const destinos = [['pedidos', 'Pedidos']];
   if (administrador()) {
-    destinos.unshift(['gestao', 'Gestão']);
     destinos.push(...Object.entries(recursos).map(([chave, recurso]) => [chave, recurso.titulo]));
   }
   for (const [chave, titulo] of destinos) {
@@ -261,8 +274,10 @@ function marcarTela(tela) {
 
 async function mostrarGestao() {
   const hoje = new Date();
-  const data = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' }).format(hoje);
-  tituloPagina('Resumo do dia', data, botao('Atualizar', mostrarGestao));
+  const data = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' }).format(hoje);
+  const atualizar = botao('Atualizar', mostrarGestao, 'atualizar-gestao');
+  atualizar.prepend(iconeBalcao('atualizar'));
+  tituloPagina('Resumo do dia', 'Visão do caixa · ' + data, atualizar);
   const regiao = elemento('div', null, 'resumo-gestao');
   const carregando = elemento('p', 'Carregando resumo…', 'carregando');
   carregando.setAttribute('role', 'status');
@@ -279,11 +294,11 @@ async function mostrarGestao() {
     const quantidade = pedidosDoDia.length;
     const indicadores = elemento('dl', null, 'indicadores-gestao');
     for (const [rotulo, valor] of [
+      ['Total dos pedidos', moeda(total / 100)],
       ['Pedidos registrados', quantidade],
-      ['Total vendido', moeda(total / 100)],
       ['Valor médio por pedido', moeda(quantidade ? total / 100 / quantidade : 0)]
     ]) {
-      const painel = elemento('div', null, 'painel');
+      const painel = elemento('div');
       painel.append(elemento('dt', rotulo), elemento('dd', valor));
       indicadores.append(painel);
     }
@@ -292,12 +307,18 @@ async function mostrarGestao() {
     if (!quantidade) {
       recentes.append(elemento('p', 'Nenhum pedido registrado hoje.', 'secundario'));
     } else {
+      const cabecalho = elemento('div', null, 'colunas-recentes');
+      cabecalho.setAttribute('aria-hidden', 'true');
+      for (const rotulo of ['Pedido', 'Horário', 'Valor']) cabecalho.append(elemento('span', rotulo));
+      recentes.append(cabecalho);
       const lista = elemento('ul');
       for (const pedido of pedidosDoDia.slice(0, 5)) {
         const linha = elemento('li');
-        const dados = elemento('div');
-        dados.append(elemento('strong', `Pedido #${pedido.id}`), elemento('small', formatarData(pedido.dataPedido)));
-        linha.append(dados, elemento('strong', moeda(pedido.valorTotal)), botao('Ver comanda', () => mostrarDetalhes(pedido.id)));
+        const hora = new Date(pedido.dataPedido).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        const acao = botao('Ver comanda', () => mostrarDetalhes(pedido.id));
+        acao.setAttribute('aria-label', `Ver comanda do pedido #${pedido.id}`);
+        linha.append(elemento('strong', `#${pedido.id}`), elemento('span', hora, 'hora-recente'),
+          elemento('strong', moeda(pedido.valorTotal), 'valor-recente'), acao);
         lista.append(linha);
       }
       recentes.append(lista);
@@ -519,6 +540,7 @@ function iconeBalcao(tipo) {
     editar: 'M4 20l4-.8L20 7l-3-3L5 16l-1 4ZM15 6l3 3',
     remover: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7',
     fechar: 'm6 6 12 12M18 6 6 18',
+    atualizar: 'M20 11a8 8 0 1 0-.7 5M20 4v7h-7',
     expandir: 'm5 15 7-7 7 7'
   };
   if (!Object.hasOwn(desenhos, tipo)) return null;
@@ -564,13 +586,7 @@ function desenharCardapioPedido() {
   }
   painel.append(filtros);
   const produtos = estado.catalogo.produtos.filter(produto => estado.filtroCardapio == null || produto.categoriaId === estado.filtroCardapio);
-  const contagemPorNome = new Map();
   for (const produto of produtos) {
-    const nome = produto.nome.trim().toLocaleLowerCase('pt-BR');
-    contagemPorNome.set(nome, (contagemPorNome.get(nome) || 0) + 1);
-  }
-  for (const produto of produtos) {
-    const nomeDuplicado = contagemPorNome.get(produto.nome.trim().toLocaleLowerCase('pt-BR')) > 1;
     const categoria = categoriaProduto(produto.id);
     const temOpcoes = (categoria === 'lanche' && estado.catalogo.adicionais.length > 0) ||
       (categoria === 'bebida' && estado.catalogo.tamanhosbebida.length > 0);
@@ -581,10 +597,10 @@ function desenharCardapioPedido() {
     if (foto) adicionar.append(foto);
     const dados = elemento('span', null, 'dados-produto');
     dados.append(elemento('strong', produto.nome), elemento('span', moeda(produto.preco)), elemento('span', 'Adicionar', 'acao-produto'));
-    if (nomeDuplicado) dados.append(elemento('small', 'Código ' + produto.codigo));
+    dados.append(elemento('small', 'Código ' + produto.codigo));
     dados.append(elemento('small', temOpcoes ? (categoria === 'lanche' ? 'Quantidade e adicionais' : 'Quantidade e tamanho') : 'Escolher quantidade'));
     adicionar.append(dados);
-    adicionar.setAttribute('aria-label', 'Escolher opções de ' + produto.nome + (nomeDuplicado ? ', código ' + produto.codigo : ''));
+    adicionar.setAttribute('aria-label', 'Escolher opções de ' + produto.nome + ', código ' + produto.codigo);
     adicionar.setAttribute('aria-haspopup', 'dialog');
     grade.append(adicionar);
   }
@@ -776,15 +792,23 @@ const fotosProdutos = {
   'x-burguer': ['lanches-recortes', 0],
   'x-salada': ['lanches-recortes', 1],
   'x-bacon': ['lanches-recortes', 2],
-  'coca-cola': ['cardapio', 3],
-  'suco de laranja': ['cardapio', 4],
-  'agua mineral': ['adicionais', 3]
+  'x-egg': ['novos-lanches', 0, 1],
+  'x-frango': ['novos-lanches', 1, 1],
+  'x-calabresa': ['novos-lanches', 2, 1],
+  'coca-cola': ['bebidas-classicas', 1, 1],
+  'suco de laranja': ['bebidas-classicas', 2, 1],
+  'suco natural': ['bebidas-classicas', 2, 1],
+  'agua mineral': ['bebidas-classicas', 0, 1],
+  'sprite': ['novas-bebidas', 0, 1],
+  'guarana antarctica': ['novas-bebidas', 1, 1],
+  'fanta uva': ['fanta-uva', 0, 1, 1]
 };
 
 const fotosAdicionais = {
   'queijo extra': ['adicionais', 0],
   'bacon extra': ['adicionais', 1],
-  'hamburguer extra': ['adicionais', 2]
+  'hamburguer extra': ['adicionais', 2],
+  'ovo extra': ['ovo-extra', 0, 1, 1]
 };
 
 function fotoCatalogo(nome, fotos) {
@@ -793,10 +817,14 @@ function fotoCatalogo(nome, fotos) {
   const chave = nome.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (!Object.hasOwn(fotos, chave)) return null;
 
-  const [arquivo, posicao] = fotos[chave];
-  imagem.classList.toggle('foto-recortada', arquivo === 'lanches-recortes');
+  const [arquivo, posicao, linhas = 2, colunas = 3] = fotos[chave];
+  const recorte = arquivo === 'lanches-recortes' || linhas === 1;
+  imagem.classList.toggle('foto-recortada', recorte);
   imagem.style.backgroundImage = 'url(ak-' + arquivo + '.png)';
-  imagem.style.backgroundPosition = (posicao % 3) * 50 + '% ' + Math.floor(posicao / 3) * 100 + '%';
+  imagem.style.backgroundSize = (colunas * 100) + '% ' + (recorte ? 100 : linhas * 100) + '%';
+  const horizontal = colunas === 1 ? 50 : (posicao % colunas) * 100 / (colunas - 1);
+  const vertical = linhas === 1 ? 50 : Math.floor(posicao / colunas) * 100 / (linhas - 1);
+  imagem.style.backgroundPosition = horizontal + '% ' + vertical + '%';
   return imagem;
 }
 
@@ -1103,6 +1131,17 @@ function desenharCatalogo(chave, regiao) {
   lista.append(resultados);
   let formulario;
   function abrirFormulario(registro = null, acionador = null) {
+    if (window.matchMedia('(max-width: 1050px)').matches) {
+      const dialogo = obter('dialogo');
+      const cadastro = criarFormularioCatalogo(chave, registro, () => dialogo.close());
+      const titulo = cadastro.querySelector('h2');
+      titulo.id = 'titulo-cadastro-dialogo';
+      obter('dialogo-conteudo').replaceChildren(cadastro);
+      dialogo.setAttribute('aria-labelledby', titulo.id);
+      dialogo.addEventListener('close', () => dialogo.removeAttribute('aria-labelledby'), { once: true });
+      dialogo.showModal();
+      return;
+    }
     const anterior = formulario;
     formulario = criarFormularioCatalogo(chave, registro, () => {
       const anterior = formulario;
@@ -1196,7 +1235,7 @@ function criarFormularioCatalogo(chave, registro = null, aoCancelar = null) {
   const salvar = elemento('button', registro ? 'Salvar alterações' : 'Cadastrar', 'principal');
   salvar.type = 'submit';
   acoes.append(salvar);
-  if (registro) acoes.append(botao('Cancelar', aoCancelar, 'texto'));
+  if (aoCancelar) acoes.append(botao('Cancelar', aoCancelar, 'texto'));
   formulario.append(erro, acoes);
   formulario.addEventListener('submit', async evento => {
     evento.preventDefault();
@@ -1213,6 +1252,7 @@ function criarFormularioCatalogo(chave, registro = null, aoCancelar = null) {
     try {
       await api(registro ? `${chave}/${registro.id}` : chave, { method: registro ? 'PUT' : 'POST', body: dto });
       if (estado.sessao !== sessaoDoCadastro || revisaoTela !== revisaoDoCadastro) return;
+      formulario.closest('dialog[open]')?.close();
       informar('Cadastro salvo.');
       await mostrarCatalogo(chave);
     } catch (falha) {
