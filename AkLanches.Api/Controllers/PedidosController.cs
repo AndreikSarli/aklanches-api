@@ -62,6 +62,7 @@ namespace AkLanches.Api.Controllers
         }
 
         [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [Authorize(Roles = "Administrador")]
         [HttpDelete("{id:int}")]
         public async Task<IActionResult> Excluir(int id)
         {

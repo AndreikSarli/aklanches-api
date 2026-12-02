@@ -199,6 +199,10 @@ strong {
   padding-inline-end: 48px;
 }
 
+.campo-senha input::-ms-reveal {
+  display: none;
+}
+
 .campo-senha button {
   position: absolute;
   inset: 0 0 0 auto;
