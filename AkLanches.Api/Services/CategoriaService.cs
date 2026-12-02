@@ -44,9 +44,7 @@ namespace AkLanches.Api.Services
             }
             Validar(dto);
             var nomeAtual = categoria.Nome.Trim();
-            var categoriaDoBalcao = nomeAtual.Equals("Lanche", StringComparison.OrdinalIgnoreCase)
-                || nomeAtual.Equals("Bebida", StringComparison.OrdinalIgnoreCase);
-            if (categoriaDoBalcao && !nomeAtual.Equals(dto.Nome, StringComparison.OrdinalIgnoreCase))
+            if (CategoriaDoBalcao(nomeAtual) && !nomeAtual.Equals(dto.Nome, StringComparison.OrdinalIgnoreCase))
             {
                 throw new RegraNegocioException(409, "O nome desta categoria é usado nas regras do balcão e deve ser mantido.");
             }
@@ -62,8 +60,18 @@ namespace AkLanches.Api.Services
             {
                 return false;
             }
+            if (CategoriaDoBalcao(categoria.Nome.Trim()))
+            {
+                throw new RegraNegocioException(409, "Esta categoria é usada no balcão e não pode ser excluída.");
+            }
             await _categoriaRepository.ExcluirAsync(categoria);
             return true;
+        }
+
+        private static bool CategoriaDoBalcao(string nome)
+        {
+            return nome.Equals("Lanche", StringComparison.OrdinalIgnoreCase)
+                || nome.Equals("Bebida", StringComparison.OrdinalIgnoreCase);
         }
 
         private static void Validar(CategoriaCadastroDTO dto)

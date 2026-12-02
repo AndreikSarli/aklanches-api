@@ -12,11 +12,13 @@ A Sprint 3 continua o sistema de pedidos em C# da Sprint 1 e a modelagem MySQL d
 
 Os preços são calculados no servidor e registrados no pedido. Pedidos a partir de R$ 30,00 recebem 10% de desconto, arredondado para centavos. Editar um pedido recalcula todos os itens com os preços atuais; alterar o catálogo não muda pedidos anteriores. Excluir um pedido remove seus itens e adicionais. Cadastros usados em vendas não podem ser excluídos.
 
-O administrador altera o catálogo e o operador consulta o catálogo e gerencia pedidos. Recarregar a mesma aba mantém a sessão e a comanda em andamento. Use **Sair** ao encerrar o atendimento.
+O operador consulta, registra e edita pedidos. Apenas o administrador pode excluir pedidos e gerenciar o catálogo. Recarregar a mesma aba mantém a sessão e a comanda em andamento. Use **Sair** ao encerrar o atendimento.
 
 ## Execução
 
 Requisitos: SDK .NET 10, MySQL 8 e PowerShell 7 para os testes HTTP. Execute os comandos na raiz do repositório.
+
+Em computadores institucionais, se a execução em Downloads retornar acesso negado, tente mover o projeto para Documentos.
 
 ```powershell
 dotnet restore AkLanches.Api
@@ -40,7 +42,7 @@ Acesse [a interface](https://localhost:7155) ou [o Swagger](https://localhost:71
 
 O comando `--inicializar-cardapio` prepara seis lanches, seis bebidas, quatro adicionais e três tamanhos em um banco novo. Pode ser repetido sem duplicar ou substituir os cadastros existentes. As categorias `Lanche` e `Bebida` identificam as regras de adicionais e tamanhos. Adicionais representam a quantidade total da linha, com limite de 10 por unidade de lanche. A view `vw_produtos_vendidos` consulta produtos e preços registrados nas vendas.
 
-Para criar também um operador, configure `OperadorInicial:Nome` e `OperadorInicial:Senha` pelos mesmos comandos de User Secrets e execute novamente `--inicializar-usuarios`. Usuários existentes são preservados. Depois da criação, remova as senhas iniciais dos User Secrets com `dotnet user-secrets remove "UsuarioInicial:Senha" --project AkLanches.Api` e o equivalente para `OperadorInicial:Senha`.
+Para criar também um operador, configure `OperadorInicial:Nome` e `OperadorInicial:Senha` pelos mesmos comandos de User Secrets e execute novamente `--inicializar-usuarios`. Alterar a senha inicial nos User Secrets não redefine a senha de um usuário já cadastrado. Depois da criação, remova as senhas iniciais dos User Secrets com `dotnet user-secrets remove "UsuarioInicial:Senha" --project AkLanches.Api` e o equivalente para `OperadorInicial:Senha`.
 
 Com a API em execução, informe os dois logins nas variáveis `AK_TEST_ADMIN_NOME`, `AK_TEST_ADMIN_SENHA`, `AK_TEST_OPERADOR_NOME` e `AK_TEST_OPERADOR_SENHA` e rode:
 

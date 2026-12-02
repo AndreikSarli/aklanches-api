@@ -92,13 +92,10 @@ try {
     $categorias = Esperar GET 'categorias' $null 200 'Listar categorias'
     $ids = @{}
     foreach ($nome in @('Lanche', 'Bebida')) {
-        # Os nomes de domínio são fixos na regra de pedidos. Categorias existentes são apenas lidas.
         $encontrada = @($categorias | Where-Object { $_.nome.Trim() -ieq $nome })
-        if ($encontrada.Count -gt 0) { $ids[$nome] = $encontrada[0].id }
-        else {
-            $nova = Esperar POST 'categorias' @{ nome = $nome } 201 "Criar categoria de domínio $nome"
-            $ids[$nome] = $nova.id
-        }
+        Confirmar ($encontrada.Count -gt 0) "Categoria inicial $nome disponível"
+        $ids[$nome] = $encontrada[0].id
+        $null = Esperar DELETE "categorias/$($ids[$nome])" $null 409 "Proteger categoria $nome contra exclusão"
     }
 
     $lancheDto = NovoProduto 'lanche' $ids.Lanche 16
@@ -126,7 +123,11 @@ try {
     $itemBebida = NovoItem $bebida.id
     $itemBebida.tamanhoBebidaId = $tamanho.id
     $composicao = @{ itens = @($itemLanche, $itemBebida) }
-    $pedido = Esperar POST 'pedidos' $composicao 201 'Criar pedido composto'
+    $criacao = Requisitar POST 'pedidos' $composicao $operador.Dados.token
+    Confirmar ($criacao.Status -eq 201) 'Operador cria pedido composto'
+    $pedido = $criacao.Dados
+    Confirmar ((Requisitar GET "pedidos/$($pedido.id)" $null $operador.Dados.token).Status -eq 200) 'Operador consulta pedido'
+    Confirmar ((Requisitar DELETE "pedidos/$($pedido.id)" $null $operador.Dados.token).Status -eq 403) 'Operador não exclui pedido'
     ConferirValores $pedido 44.5 4.45 40.05 'Cálculo de adicionais, tamanho e desconto'
     $null = Esperar DELETE "produtos/$($lanche.id)" $null 409 'Produto em pedido retorna 409'
     $null = Esperar DELETE "adicionais/$($adicional.id)" $null 409 'Adicional em pedido retorna 409'
@@ -142,7 +143,7 @@ try {
     $lancheHistorico = $historico.itens | Where-Object produtoId -EQ $lanche.id
     Confirmar ([decimal]$lancheHistorico.precoUnitario -eq 16) 'Pedido preserva preço histórico'
     ConferirValores $historico 44.5 4.45 40.05 'Pedido preserva totais históricos'
-    $null = Esperar PUT "pedidos/$($pedido.id)" $composicao 204 'Editar pedido reprecifica composição'
+    Confirmar ((Requisitar PUT "pedidos/$($pedido.id)" $composicao $operador.Dados.token).Status -eq 204) 'Operador edita pedido e recalcula a composição'
     $atualizado = Esperar GET "pedidos/$($pedido.id)" $null 200 'Consultar pedido reprecificado'
     ConferirValores $atualizado 57 5.7 51.3 'Totais após reprecificação de todos os preços'
     $lancheAtualizado = $atualizado.itens | Where-Object produtoId -EQ $lanche.id

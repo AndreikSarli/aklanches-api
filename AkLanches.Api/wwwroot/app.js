@@ -935,7 +935,7 @@ function fotoCatalogo(nome, fotos) {
   const [arquivo, posicao, linhas = 2, colunas = 3] = fotos[chave];
   const recorte = arquivo === "lanches-recortes" || linhas === 1;
   imagem.classList.toggle("foto-recortada", recorte);
-  imagem.style.backgroundImage = "url(ak-" + arquivo + ".png)";
+  imagem.style.backgroundImage = "url(ak-" + arquivo + ".webp)";
   imagem.style.backgroundSize = colunas * 100 + "% " + (recorte ? 100 : linhas * 100) + "%";
   const horizontal = colunas === 1 ? 50 : ((posicao % colunas) * 100) / (colunas - 1);
   const vertical = linhas === 1 ? 50 : (Math.floor(posicao / colunas) * 100) / (linhas - 1);

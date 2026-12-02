@@ -454,17 +454,6 @@ td:last-child {
 }
 
 /* Montagem do pedido */
-.linha-pedido {
-  padding: 20px 0;
-  border-bottom: 1px solid var(--border);
-  display: grid;
-  gap: 16px;
-}
-
-.linha-pedido:first-child {
-  padding-top: 0;
-}
-
 .campos-linha {
   display: grid;
   grid-template-columns: minmax(0,1fr) 100px;
@@ -1176,24 +1165,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   color: var(--accent);
   font-size: .9rem;
   font-weight: 650;
-}
-
-.revisao-comanda {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 16px;
-  background: #ffffff;
-  scroll-margin: 12px;
-}
-
-.revisao-comanda summary {
-  cursor: pointer;
-  color: var(--vinho);
-  font-weight: 700;
-}
-
-.revisao-comanda[open] summary {
-  margin-bottom: 18px;
 }
 
 .editor-balcao #resumo-pedido {
@@ -2115,14 +2086,6 @@ dialog:has(.opcoes-produto) {
   }
 }
 
-.revisao-comanda {
-  margin-inline: 18px;
-}
-
-.revisao-comanda:not([open]) {
-  display: none;
-}
-
 .editor-balcao #resumo-pedido {
   position: fixed;
   inset: auto 0 0;
@@ -2774,11 +2737,6 @@ p.linhas-resumo {
 
   .dados-produto > span:first-of-type {
     font-size: clamp(1.08rem, 1.2vw, 1.28rem);
-  }
-
-  .revisao-comanda {
-    margin-inline: 0;
-    margin-top: 14px;
   }
 
   .editor-balcao .painel-comanda {
