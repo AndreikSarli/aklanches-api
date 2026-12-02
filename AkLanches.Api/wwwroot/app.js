@@ -4,7 +4,7 @@ const estado = { sessao: null, tela: 'pedidos', catalogo: {}, pedidos: [], rascu
 const chaveSessao = 'ak-lanches-sessao';
 const recursos = {
   produtos: { titulo: 'Produtos', singular: 'produto', campos: [['nome', 'Nome'], ['codigo', 'Código'], ['preco', 'Preço (R$)', 'decimal'], ['categoriaId', 'Categoria', 'categoria']] },
-  categorias: { titulo: 'Categorias', singular: 'categoria', campos: [['nome', 'Nome']] },
+  categorias: { titulo: 'Categorias', singular: 'categoria', novoCadastro: 'Nova categoria', campos: [['nome', 'Nome']] },
   adicionais: { titulo: 'Adicionais', singular: 'adicional', campos: [['nome', 'Nome'], ['preco', 'Preço (R$)', 'decimal']] },
   tamanhosbebida: { titulo: 'Tamanhos de bebida', singular: 'tamanho', campos: [['descricao', 'Descrição'], ['acrescimo', 'Acréscimo (R$)', 'decimal']] }
 };
@@ -1120,7 +1120,7 @@ function desenharCatalogo(chave, regiao) {
   const totalCadastros = estado.catalogo[chave].length;
   const acoesLista = elemento('div', null, 'acoes');
   acoesLista.append(botao('Atualizar', () => mostrarCatalogo(chave), 'texto'));
-  if (administrador()) acoesLista.append(botao(`Novo ${recurso.singular}`, () => abrirFormulario(), 'principal atalho-cadastro'));
+  if (administrador()) acoesLista.append(botao(recurso.novoCadastro ?? `Novo ${recurso.singular}`, () => abrirFormulario(), 'principal atalho-cadastro'));
   topo.append(elemento('h2', `${totalCadastros} ${totalCadastros === 1 ? 'cadastro' : 'cadastros'}`), acoesLista);
   lista.append(topo);
   const filtro = campo(`Buscar ${recurso.singular}`);
@@ -1213,7 +1213,8 @@ function criarFormularioCatalogo(chave, registro = null, aoCancelar = null) {
   const recurso = recursos[chave];
   const formulario = elemento('form', null, 'painel form-catalogo');
   let salvando = false;
-  formulario.append(elemento('h2', `${registro ? 'Editar' : 'Novo'} ${recurso.singular}`));
+  const titulo = registro ? `Editar ${recurso.singular}` : recurso.novoCadastro ?? `Novo ${recurso.singular}`;
+  formulario.append(elemento('h2', titulo));
   const campos = elemento('div', null, 'campos');
   const controles = {};
   for (const [nome, rotulo, tipo] of recurso.campos) {

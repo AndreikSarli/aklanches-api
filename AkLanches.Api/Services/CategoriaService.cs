@@ -43,6 +43,13 @@ namespace AkLanches.Api.Services
                 return false;
             }
             Validar(dto);
+            var nomeAtual = categoria.Nome.Trim();
+            var categoriaDoBalcao = nomeAtual.Equals("Lanche", StringComparison.OrdinalIgnoreCase)
+                || nomeAtual.Equals("Bebida", StringComparison.OrdinalIgnoreCase);
+            if (categoriaDoBalcao && !nomeAtual.Equals(dto.Nome, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new RegraNegocioException(409, "O nome desta categoria é usado nas regras do balcão e deve ser mantido.");
+            }
             categoria.Nome = dto.Nome;
             await _categoriaRepository.SalvarAsync();
             return true;
