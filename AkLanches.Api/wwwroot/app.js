@@ -943,6 +943,24 @@ function fotoCatalogo(nome, fotos) {
   return imagem;
 }
 
+function subtotalItem(item, produto) {
+  const tamanho = estado.catalogo.tamanhosbebida.find(
+    tamanho => tamanho.id === Number(item.tamanhoBebidaId)
+  );
+
+  let subtotal = (centavos(produto?.preco) + centavos(tamanho?.acrescimo)) * (item.quantidade || 0);
+
+  for (const adicional of item.adicionais) {
+    const opcao = estado.catalogo.adicionais.find(
+      opcao => opcao.id === Number(adicional.adicionalId)
+    );
+
+    subtotal += centavos(opcao?.preco) * (adicional.quantidade || 0);
+  }
+
+  return subtotal;
+}
+
 function calcularEstimativa() {
   const subtotal = estado.rascunho.reduce((soma, item) => {
     const produto = estado.catalogo.produtos.find((produto) => produto.id === Number(item.produtoId));

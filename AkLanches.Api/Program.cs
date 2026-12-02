@@ -46,6 +46,7 @@ namespace AkLanches.Api
             {
                 throw new InvalidOperationException("Configure ConnectionStrings:AkLanches para um banco novo.");
             }
+       
             builder.Services.AddDbContext<AkLanchesContext>(options =>
                 options.UseMySql(conexao, new MySqlServerVersion(new Version(8, 0, 45))));
 
