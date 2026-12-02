@@ -2,36 +2,67 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#f3f3f0">
   <title>AK Lanches · Pedidos</title>
-  <link rel="stylesheet" href="styles.css">
-  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="styles.css?v=divisoria-centralizada">
+  <script src="app.js?v=alinhamento-paginas" defer></script>
 </head>
 <body>
-  <section id="login" class="acesso">
-    <div class="marca"><span class="monograma" aria-hidden="true">AK</span><strong>AK Lanches</strong></div>
-    <form id="form-login" class="painel formulario-login">
-      <h1>Entrar no balcão</h1>
-      <p class="secundario">Pedidos e cardápio em um só lugar.</p>
-      <label for="nome">Nome</label><input id="nome" name="nome" autocomplete="username" required maxlength="50">
-      <label for="senha">Senha</label><input id="senha" name="senha" type="password" autocomplete="current-password" required maxlength="256">
+  <section id="login" class="acesso" aria-labelledby="titulo-login">
+    <div class="marca"><img src="ak-logo.png" alt="AK Lanches" width="104" height="66"></div>
+    <form id="form-login" class="formulario-login">
+      <h1 id="titulo-login">Entrar no sistema</h1>
+      <p class="secundario">Acesso para operadores e administradores</p>
+      <label for="nome">Nome</label><input id="nome" name="nome" autocomplete="username" autocapitalize="none" autocorrect="off" required maxlength="50">
+      <label for="senha">Senha</label>
+      <div class="campo-senha">
+        <input id="senha" name="senha" type="password" autocomplete="current-password" required maxlength="256">
+        <button id="exibir-senha" type="button" aria-label="Mostrar senha" aria-pressed="false" aria-controls="senha">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="traco-senha" d="m4 4 16 16"/></svg>
+        </button>
+      </div>
       <p id="erro-login" role="alert" class="erro"></p>
       <button class="principal" type="submit">Entrar</button>
+      <p class="secundario orientacao-login">Use o acesso fornecido pelo administrador.</p>
     </form>
-    <p class="secundario">Use o acesso fornecido pelo administrador.</p>
   </section>
   <div id="aplicacao" class="estrutura" hidden>
     <aside class="lateral">
-      <div class="marca"><span class="monograma" aria-hidden="true">AK</span><strong>AK Lanches</strong></div>
+      <div class="marca"><img src="ak-logo.png" alt="AK Lanches" width="104" height="66"></div>
       <p class="escopo">Balcão de atendimento</p>
       <nav aria-label="Menu principal" id="navegacao"></nav>
-      <div class="conta"><strong id="usuario"></strong><span id="perfil" class="secundario"></span><button id="sair" type="button">Sair</button></div>
+      <button id="conta-desktop" class="botao-conta" type="button" aria-label="Minha conta" popovertarget="opcoes-conta">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/></svg>
+        <span id="perfil-cabecalho"></span>
+      </button>
     </aside>
-    <header class="barra"><span><strong class="marca-mobile">AK Lanches</strong><span class="contexto-desktop">Atendimento</span> / <span id="local-atual">Pedidos</span></span><button id="menu" type="button" aria-expanded="false">Menu</button></header>
+    <header class="barra">
+      <span><img class="marca-mobile" src="ak-logo.png" alt="AK Lanches" width="64" height="40"><span id="local-atual">Pedidos</span></span>
+      <button id="menu" type="button" aria-label="Menu principal" aria-controls="navegacao" aria-expanded="false">
+        <span class="rotulo-menu">Menu</span>
+        <svg class="icone-menu" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <button id="conta-mobile" class="botao-conta" type="button" aria-label="Minha conta" popovertarget="opcoes-conta">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/></svg>
+      </button>
+    </header>
+    <button id="fundo-menu" type="button" tabindex="-1" aria-label="Fechar menu"></button>
     <main id="conteudo" tabindex="-1"></main>
   </div>
   <dialog id="dialogo"><div id="dialogo-conteudo"></div></dialog>
+  <div id="opcoes-conta" class="opcoes-conta" popover="auto" role="group" aria-label="Minha conta">
+    <div class="identidade-conta"><strong id="nome-conta-mobile"></strong><span id="perfil-conta-mobile" class="secundario"></span></div>
+    <button id="sair" type="button" class="perigo">Sair</button>
+  </div>
+  <dialog id="comanda-mobile" class="comanda-mobile" aria-labelledby="titulo-comanda-mobile">
+    <div class="cabecalho-comanda-mobile">
+      <h2 id="titulo-comanda-mobile">Comanda</h2>
+      <form method="dialog"><button type="submit" class="acao-item-resumo fechar-dialogo" aria-label="Recolher comanda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button></form>
+    </div>
+    <div id="itens-comanda-mobile"></div>
+    <div id="total-comanda-mobile" class="total-comanda-mobile" aria-live="polite"></div>
+  </dialog>
   <div id="aviso" role="status" class="aviso" hidden></div>
 </body>
 </html>

@@ -38,6 +38,7 @@ namespace AkLanches.Api
             builder.Services.AddScoped<PedidoService>();
             builder.Services.AddScoped<AutenticacaoService>();
             builder.Services.AddScoped<InicializadorDados>();
+            builder.Services.AddScoped<InicializadorCardapio>();
             builder.Services.AddScoped<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
 
             var conexao = builder.Configuration.GetConnectionString("AkLanches");
@@ -99,10 +100,15 @@ namespace AkLanches.Api
             });
 
             var app = builder.Build();
-            if (args.Contains("--inicializar-usuarios"))
+            var inicializarUsuarios = args.Contains("--inicializar-usuarios");
+            var inicializarCardapio = args.Contains("--inicializar-cardapio");
+            if (inicializarUsuarios || inicializarCardapio)
             {
                 using var escopo = app.Services.CreateScope();
-                await escopo.ServiceProvider.GetRequiredService<InicializadorDados>().InicializarAsync();
+                if (inicializarUsuarios)
+                    await escopo.ServiceProvider.GetRequiredService<InicializadorDados>().InicializarAsync();
+                if (inicializarCardapio)
+                    await escopo.ServiceProvider.GetRequiredService<InicializadorCardapio>().InicializarAsync();
                 return;
             }
 
