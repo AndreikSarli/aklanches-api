@@ -501,7 +501,7 @@ label {font-size:14px;gap:8px;}
 .login-card h1 {
   color: var(--titulo);
   font-weight: var(--peso-titulo);
-  -webkit-text-stroke: .45px currentColor;
+  
   letter-spacing: -.7px;
 }
 .login-card > .muted { color: var(--muted); font-weight: 400; }
@@ -509,9 +509,9 @@ label {font-size:14px;gap:8px;}
 .login-form input {border-color: var(--contorno-campo);background:#fff2;}
 .login-form .password button {color:#514a46;}
 .login-form .password button svg {width:28px;height:28px;stroke-width:1.8;}
-.login-form .primary {color:var(--texto-acao);font-weight:800;-webkit-text-stroke:.35px currentColor;background:linear-gradient(110deg,#ffb02b,#fdad25);}
+.login-form .primary {color:var(--texto-acao);font-weight:800;background:linear-gradient(110deg,#ffb02b,#fdad25);}
 .brand-message {text-align:left;color:#fffaf3;font-weight:400;}
-.brand-message strong {color:#ffc02f;font-weight:800;-webkit-text-stroke:.25px currentColor;}
+.brand-message strong {color:#ffc02f;font-weight:800;}
 .brand-feature {color:#fff9f2;font-weight:400;}
 .brand-feature .ico {width:40px;height:40px;stroke:#ffcc78;stroke-width:1.5;}
 .brand-feature+.brand-feature {border-left-color:#ffbd427a;}
@@ -534,7 +534,7 @@ input, select {border-color:var(--contorno-campo);}
 }
 @media (max-width:760px) {
 .login-brand .brand-logo {width:clamp(105px,30vw,122px);}
-.login-card h1 {font-size:clamp(24px,7.9vw,33px);letter-spacing:-.6px;-webkit-text-stroke:.4px currentColor;}
+.login-card h1 {font-size:clamp(24px,7.9vw,33px);letter-spacing:-.6px;}
 .login-card>.muted {font-size:clamp(13px,4.1vw,17px);}
 .login-form label {font-size:clamp(15px,4.55vw,18px);}
 .login-form {margin-top:39px;}
@@ -841,3 +841,50 @@ dialog::backdrop { background:#35100c88; }
   .mobile-cart .amount { font-size:14px; }
 }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; transition:none !important; } }
+
+/* Tipografia do login: peso natural, sem contorno artificial. */
+#login .login-card h1 {
+  font-weight: 700;
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+#login .brand-message strong, #login .login-form .primary {
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+
+/* Login desktop: escala compacta, preservando tablet e celular. */
+@media (min-width: 1151px) {
+  #login .login-grid {
+    max-width: 1060px;
+    gap: clamp(24px, 2.7vw, 40px);
+    grid-template-columns: minmax(0, 1fr) 2px minmax(0, 1.08fr);
+  }
+  #login .login-brand { gap: 26px; transform: none; }
+  #login .login-brand .brand-logo { width: clamp(176px, 14.5vw, 210px); }
+  #login .brand-message {
+    font-size: clamp(23px, 1.9vw, 28px);
+    border-left-width: 3px;
+    padding-left: 14px;
+    letter-spacing: -.4px;
+  }
+  #login .brand-features { gap: 16px; }
+  #login .brand-feature { font-size: 13px; gap: 7px; }
+  #login .brand-feature .ico { width: 29px; height: 29px; }
+  #login .brand-feature + .brand-feature { padding-left: 16px; }
+  #login .login-divider { height: 88%; }
+  #login .login-card { max-width: 450px; padding: 32px; border-radius: 26px; }
+  #login .login-card h1 { font-size: clamp(28px, 2.15vw, 33px); margin-bottom: 9px; }
+  #login .login-card > .muted { font-size: 16px; }
+  #login .login-form { gap: 17px; margin-top: 25px; }
+  #login .login-form label { font-size: 15px; gap: 7px; }
+  #login .campo-login { gap: 7px; }
+  #login .login-form input { min-height: 48px; border-radius: 9px; }
+  #login .login-form .password button svg { width: 21px; height: 21px; }
+  #login .login-form .primary {
+    min-height: 50px;
+    margin-top: 4px;
+    font-size: 18px;
+    border-radius: 10px;
+  }
+}
