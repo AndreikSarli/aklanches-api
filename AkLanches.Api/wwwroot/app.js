@@ -1018,15 +1018,20 @@ function montarItensResumo(destino) {
     const produto=estado.catalogo.produtos.find(produto=>produto.id===Number(item.produtoId));
     if(!produto)return;
     const linha=elemento("div",null,"comanda-item item-resumo");
-    const cabecalho=elemento("div",null,"row between");
+    const cabecalho=elemento("div",null,"comanda-identidade");
     const tamanho=estado.catalogo.tamanhosbebida.find(tamanho=>tamanho.id===item.tamanhoBebidaId);
-    cabecalho.append(elemento("strong",produto.nome+(tamanho?" · "+tamanho.descricao:"")),elemento("strong",moeda(subtotalItem(item,produto)/100),"amount"));
+    const miniatura=elemento("div",null,"comanda-foto");
+    miniatura.append(fotoCatalogo(produto,fotosProdutos));
+    const descricao=elemento("div",null,"comanda-descricao");
+    descricao.append(elemento("strong",produto.nome));
+    if(tamanho) descricao.append(elemento("small",tamanho.descricao));
+    cabecalho.append(miniatura,descricao,elemento("strong",moeda(subtotalItem(item,produto)/100),"amount"));
     linha.append(cabecalho);
     if(item.adicionais.length){
       const detalhes=item.adicionais.map(adicional=>(estado.catalogo.adicionais.find(opcao=>opcao.id===Number(adicional.adicionalId))?.nome||"Adicional indisponível")+" × "+adicional.quantidade);
       linha.append(elemento("p",detalhes.join(" · "),"detail"));
     }
-    const rodape=elemento("div",null,"row between");
+    const rodape=elemento("div",null,"row between comanda-controles");
     const quantidade=elemento("div",null,"stepper quantidade-resumo");
     const indiceVisivel=lista.children.length;
     const alterar=(rotulo,passo,acao)=>{

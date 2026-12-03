@@ -1005,3 +1005,111 @@ dialog button.fechar-dialogo:active {
 #comanda-mobile .comanda-foot > .continuar-pedido:active {
   background: #f0e0d1;
 }
+
+/* Identificação visual dos itens na comanda, usando as fotos do catálogo. */
+.comanda-item .comanda-identidade {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+}
+.comanda-foto {
+  width: 50px;
+  height: 50px;
+  background: #f5e9dc;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.comanda-foto > .foto-catalogo {
+  width: 100%;
+  height: 100%;
+}
+.comanda-foto .sem-foto small {
+  font-size: 9px;
+  text-align: center;
+}
+.comanda-descricao {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.comanda-descricao small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.comanda-identidade > .amount {
+  white-space: nowrap;
+  align-self: start;
+  padding-top: 3px;
+}
+.comanda-item .comanda-controles {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+/* Controles menores visualmente, com alvo de toque de 40 px. */
+@media (max-width: 1150px) {
+  .comanda-item .comanda-identidade {
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .comanda-item .comanda-foto { width: 46px; height: 46px; }
+  .comanda-item .quantidade-resumo {
+    position: relative;
+    border: 0;
+    background: transparent;
+    gap: 0;
+    isolation: isolate;
+  }
+  .comanda-item .quantidade-resumo::before {
+    content: "";
+    position: absolute;
+    inset: 4px 0;
+    z-index: -1;
+    border: 1px solid var(--borda);
+    border-radius: 8px;
+    background: #fffdfb;
+  }
+  .comanda-item .quantidade-resumo button {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    font-size: 17px;
+  }
+  .comanda-item .quantidade-resumo span { min-width: 23px; padding: 0 3px; }
+  .comanda-item .mini-actions button {
+    position: relative;
+    isolation: isolate;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+  .comanda-item .mini-actions button::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    z-index: -1;
+    border: 1px solid var(--borda);
+    border-radius: 8px;
+    background: #fffaf6;
+  }
+  .comanda-item .mini-actions button svg { width: 16px; height: 16px; }
+  .comanda-item .mini-actions { gap: 2px; }
+}
+@media (max-width: 350px) {
+  .comanda-item .comanda-identidade {
+    grid-template-columns: 40px minmax(0,1fr) auto;
+    gap: 6px;
+  }
+  .comanda-item .comanda-foto { width: 40px; height: 40px; }
+  .comanda-item .comanda-identidade strong { font-size: 12px; }
+}
