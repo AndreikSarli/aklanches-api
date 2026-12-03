@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#78090f">
   <title>AK Lanches · Pedidos</title>
-  <link rel="stylesheet" href="identidade.css?v=6.6">
-  <script src="app.js?v=6.7" defer></script>
+  <link rel="stylesheet" href="identidade.css?v=6.8">
+  <script src="app.js?v=6.8" defer></script>
 </head>
 <body>
   <section id="login" class="login" aria-labelledby="titulo-login">
@@ -71,6 +71,26 @@
     </div>
     <div id="itens-comanda-mobile"></div>
     <div id="total-comanda-mobile" class="total-comanda-mobile comanda-foot" aria-live="polite"></div>
+  </dialog>
+  <dialog id="confirmacao" class="confirmacao" aria-labelledby="titulo-confirmacao" aria-describedby="mensagem-confirmacao">
+    <form method="dialog">
+      <header class="confirmacao-topo">
+        <span class="confirmacao-icone" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg>
+        </span>
+        <button type="submit" value="cancelar" class="fechar-dialogo" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+      <div class="confirmacao-texto">
+        <h2 id="titulo-confirmacao"></h2>
+        <p id="mensagem-confirmacao"></p>
+      </div>
+      <footer class="confirmacao-acoes">
+        <button id="cancelar-acao" type="submit" value="cancelar" autofocus>Cancelar</button>
+        <button id="confirmar-acao" type="submit" value="confirmar">Confirmar</button>
+      </footer>
+    </form>
   </dialog>
   <div id="aviso" role="status" class="aviso toast" hidden></div>
 </body>

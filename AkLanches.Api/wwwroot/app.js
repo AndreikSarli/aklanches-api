@@ -190,6 +190,7 @@ function sair() {
   obter("erro-login").textContent = "";
   obter("aplicacao").hidden = true;
   obter("login").hidden = false;
+  if (obter("confirmacao").open) obter("confirmacao").close("cancelar");
   if (obter("dialogo").open) obter("dialogo").close();
   if (obter("comanda-mobile").open) obter("comanda-mobile").close();
   if (obter("opcoes-conta").matches(":popover-open")) obter("opcoes-conta").hidePopover();
@@ -318,9 +319,39 @@ function criarNavegacao() {
   principais.forEach(destino => atalhos.append(criar(destino)));
 }
 
+// Confirmações internas: cancelar, fechar ou pressionar Esc nunca executa a ação.
+function confirmarAcao(titulo, mensagem, confirmar, cancelar = "Cancelar") {
+  const dialogo = obter("confirmacao");
+  if (dialogo.open) return Promise.resolve(false);
+  marcarMenu(false);
+  obter("titulo-confirmacao").textContent = titulo;
+  obter("mensagem-confirmacao").textContent = mensagem;
+  obter("confirmar-acao").textContent = confirmar;
+  obter("cancelar-acao").textContent = cancelar;
+  dialogo.returnValue = "cancelar";
+
+  return new Promise(resolve => {
+    dialogo.addEventListener("close", () => {
+      resolve(dialogo.returnValue === "confirmar");
+    }, { once: true });
+    dialogo.showModal();
+    obter("cancelar-acao").focus({ preventScroll: true });
+  });
+}
+
 async function navegar(tela) {
   if (salvandoPedido || (tela === "gestao" && !administrador())) return;
-  if (estado.tela === "editor" && estado.rascunho.length && !confirm("Descartar a montagem deste pedido?")) return;
+  if (estado.tela === "editor" && estado.rascunho.length) {
+    const sessao = estado.sessao;
+    const revisao = revisaoTela;
+    const aceitou = await confirmarAcao(
+      "Descartar pedido?",
+      "Você tem um pedido em montagem. Se sair desta tela, os itens que ainda não foram salvos serão perdidos.",
+      "Descartar pedido",
+      "Continuar pedido"
+    );
+    if (!aceitou || estado.sessao !== sessao || revisaoTela !== revisao || salvandoPedido) return;
+  }
   estado.tela = tela;
   estado.rascunho = [];
   guardarSessao();
@@ -520,7 +551,10 @@ function formatarData(valor) {
 }
 
 async function excluirPedido(id) {
-  if (!confirm(`Excluir o pedido #${id}? Esta ação não pode ser desfeita.`)) return;
+  const sessao = estado.sessao;
+  const revisao = revisaoTela;
+  if (!await confirmarAcao("Excluir pedido?", `O pedido #${id} será excluído. Esta ação não pode ser desfeita.`, "Excluir pedido") ||
+      estado.sessao !== sessao || revisaoTela !== revisao || !administrador()) return;
   try {
     await api(`pedidos/${id}`, { method: "DELETE" });
     informar("Pedido excluído.");
@@ -1449,8 +1483,10 @@ function criarFormularioCatalogo(chave, registro = null, aoCancelar = null) {
 }
 
 async function excluirCadastro(chave, registro) {
-  if (!confirm(`Excluir ${registro.nome || registro.descricao}? A exclusão pode ser recusada se houver vínculos com outros cadastros.`))
-    return;
+  const sessao = estado.sessao;
+  const revisao = revisaoTela;
+  if (!await confirmarAcao("Excluir cadastro?", `Deseja excluir ${registro.nome || registro.descricao}? A exclusão pode ser recusada se houver vínculos com outros cadastros.`, "Excluir cadastro") ||
+      estado.sessao !== sessao || revisaoTela !== revisao || !administrador()) return;
   try {
     await api(`${chave}/${registro.id}`, { method: "DELETE" });
     informar("Cadastro excluído.");

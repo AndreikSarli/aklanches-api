@@ -1113,3 +1113,51 @@ dialog button.fechar-dialogo:active {
   .comanda-item .comanda-foto { width: 40px; height: 40px; }
   .comanda-item .comanda-identidade strong { font-size: 12px; }
 }
+
+/* Confirmações do sistema: modal central em todas as resoluções. */
+#confirmacao {
+  width: min(430px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 22px;
+  border: 1px solid var(--borda);
+  border-radius: 18px;
+  background: #fffdfb;
+}
+#confirmacao form { margin: 0; display: grid; gap: 16px; }
+.confirmacao-topo { display: flex; align-items: center; justify-content: space-between; }
+.confirmacao-icone {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #f8e8df;
+  color: var(--vinho);
+}
+.confirmacao-icone svg { width: 24px; height: 24px; }
+.confirmacao-texto { display: grid; gap: 8px; }
+.confirmacao-texto h2 { font-size: 21px; color: var(--titulo); font-weight: 700; }
+.confirmacao-texto p { font-size: 14px; line-height: 1.5; color: var(--muted); }
+.confirmacao-acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.confirmacao-acoes button {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 1.25;
+  font-weight: 700;
+}
+#cancelar-acao { background: #fffaf4; border: 1px solid var(--borda); color: var(--vinho); }
+#confirmar-acao { background: var(--vinho); border: 1px solid var(--vinho); color: white; }
+@media (hover: hover) {
+  #cancelar-acao:hover { background: #f5e8da; }
+  #confirmar-acao:hover { background: var(--vinho-escuro); }
+}
+@media (max-width: 350px) {
+  #confirmacao { padding: 16px; }
+  .confirmacao-acoes { grid-template-columns: 1fr; }
+}
