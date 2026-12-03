@@ -5,9 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#78090f">
   <title>AK Lanches · Pedidos</title>
-  <link rel="stylesheet" href="styles.css?v=melhoria-front-1">
-  <link rel="stylesheet" href="identidade.css?v=3">
-  <script src="app.js?v=melhoria-front-3" defer></script>
+  <link rel="stylesheet" href="identidade.css?v=6">
+  <script src="app.js?v=6" defer></script>
 </head>
 <body>
   <section id="login" class="login" aria-labelledby="titulo-login">
@@ -45,34 +44,25 @@
       </div>
     </div>
   </section>
-  <div id="aplicacao" class="estrutura" hidden>
-    <aside class="lateral">
-      <div class="marca"><img src="identidade/ak-logo-branca.svg" alt="AK Lanches" width="104" height="66"></div>
-      <p class="escopo">Balcão de atendimento</p>
-      <nav aria-label="Menu principal" id="navegacao"></nav>
-      <button id="conta-desktop" class="botao-conta" type="button" aria-label="Minha conta" popovertarget="opcoes-conta">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/></svg>
-        <span id="perfil-cabecalho"></span>
-      </button>
-    </aside>
-    <header class="barra">
-      <span><img class="marca-mobile" src="identidade/ak-logo-branca.svg" alt="AK Lanches" width="64" height="40"><span id="local-atual">Pedidos</span></span>
-      <button id="menu" type="button" aria-label="Menu principal" aria-controls="navegacao" aria-expanded="false">
-        <span class="rotulo-menu">Menu</span>
-        <svg class="icone-menu" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-      </button>
-      <button id="conta-mobile" class="botao-conta" type="button" aria-label="Minha conta" popovertarget="opcoes-conta">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/></svg>
-      </button>
-    </header>
-    <button id="fundo-menu" type="button" tabindex="-1" aria-label="Fechar menu"></button>
-    <main id="conteudo" tabindex="-1"></main>
-    <nav id="navegacao-rapida" class="navegacao-rapida" aria-label="Navegação rápida"></nav>
+  <div id="aplicacao" class="shell" hidden>
+    <header class="topbar"><div class="topbar-inner">
+      <button id="menu" class="mobile-menu" type="button" aria-label="Abrir menu" aria-controls="navegacao" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <img class="brand-logo" src="identidade/ak-logo-branca.svg" alt="AK Lanches" width="78" height="48">
+      <nav id="navegacao" class="nav" aria-label="Menu principal"></nav>
+      <div class="account">
+        <button id="conta-desktop" class="account-toggle" type="button" aria-label="Minha conta" popovertarget="opcoes-conta"><span class="avatar"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/></svg></span><span class="account-text"><b id="perfil-cabecalho"></b></span></button>
+        <button id="conta-mobile" class="account-toggle" type="button" aria-label="Minha conta" popovertarget="opcoes-conta"><span class="avatar"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/></svg></span></button>
+      </div>
+    </div></header>
+    <button id="fundo-menu" type="button" tabindex="-1" aria-label="Fechar menu" hidden></button>
+    <span id="local-atual" class="somente-leitor" aria-live="polite"></span>
+    <main id="conteudo" class="workspace" tabindex="-1"></main>
+    <div class="dock"><div id="rodape-comanda" hidden></div><nav id="navegacao-rapida" class="mobile-nav" aria-label="Navegação rápida"></nav></div>
   </div>
   <dialog id="dialogo"><div id="dialogo-conteudo"></div></dialog>
-  <div id="opcoes-conta" class="opcoes-conta" popover="auto" role="group" aria-label="Minha conta">
+  <div id="opcoes-conta" class="opcoes-conta account-pop" popover="auto" role="group" aria-label="Minha conta">
     <div class="identidade-conta"><strong id="nome-conta-mobile"></strong><span id="perfil-conta-mobile" class="secundario"></span></div>
-    <button id="sair" type="button" class="perigo"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg> Sair</button>
+    <button id="sair" type="button" class="perigo danger"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg> Sair</button>
   </div>
   <dialog id="comanda-mobile" class="comanda-mobile" aria-labelledby="titulo-comanda-mobile">
     <div class="cabecalho-comanda-mobile">
@@ -80,8 +70,8 @@
       <form method="dialog"><button type="submit" class="acao-item-resumo fechar-dialogo" aria-label="Recolher comanda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button></form>
     </div>
     <div id="itens-comanda-mobile"></div>
-    <div id="total-comanda-mobile" class="total-comanda-mobile" aria-live="polite"></div>
+    <div id="total-comanda-mobile" class="total-comanda-mobile comanda-foot" aria-live="polite"></div>
   </dialog>
-  <div id="aviso" role="status" class="aviso" hidden></div>
+  <div id="aviso" role="status" class="aviso toast" hidden></div>
 </body>
 </html>
