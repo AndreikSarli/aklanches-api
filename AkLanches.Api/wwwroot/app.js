@@ -249,6 +249,7 @@ obter("exibir-senha").addEventListener("click", (evento) => {
   const exibir = senha.type === "password";
   senha.type = exibir ? "text" : "password";
   evento.currentTarget.setAttribute("aria-pressed", String(exibir));
+  evento.currentTarget.setAttribute("aria-label", exibir ? "Ocultar senha" : "Mostrar senha");
 });
 
 obter("form-login").addEventListener("submit", async (evento) => {
@@ -274,27 +275,35 @@ obter("form-login").addEventListener("submit", async (evento) => {
 });
 
 function criarNavegacao() {
-  obter("navegacao").replaceChildren();
-  if (administrador()) {
-    const gestao = botao("Gestão", () => navegar("gestao"));
-    gestao.dataset.tela = "gestao";
-    obter("navegacao").append(gestao);
+  const menu = obter("navegacao");
+  const atalhos = obter("navegacao-rapida");
+  const admin = administrador();
+  obter("aplicacao").classList.toggle("perfil-operador", !admin);
+  menu.replaceChildren();
+  atalhos.replaceChildren();
+  const principais = [
+    ...(admin ? [["gestao", "Gestão", "gestao"]] : []),
+    ["editor", "Novo pedido", "novoPedido"],
+    ["pedidos", "Pedidos", "pedidos"]
+  ];
+  const destinos = [
+    ...principais,
+    ...(admin ? Object.entries(recursos).map(([chave, recurso]) => [chave, recurso.titulo, chave]) : [])
+  ];
+  function criar([tela, titulo, icone]) {
+    const item = botao(titulo, () => {
+      if (tela === "editor") {
+        if (estado.tela === "editor") marcarTela("editor");
+        else abrirEditor();
+      } else navegar(tela);
+    });
+    item.dataset.tela = tela;
+    const figura = iconeBalcao(icone);
+    if (figura) item.prepend(figura);
+    return item;
   }
-  const novoPedido = botao("Novo pedido", () => {
-    if (estado.tela === "editor") marcarTela("editor");
-    else abrirEditor();
-  });
-  novoPedido.dataset.tela = "editor";
-  obter("navegacao").append(novoPedido);
-  const destinos = [["pedidos", "Pedidos"]];
-  if (administrador()) {
-    destinos.push(...Object.entries(recursos).map(([chave, recurso]) => [chave, recurso.titulo]));
-  }
-  for (const [chave, titulo] of destinos) {
-    const item = botao(titulo, () => navegar(chave));
-    item.dataset.tela = chave;
-    obter("navegacao").append(item);
-  }
+  destinos.forEach(destino => menu.append(criar(destino)));
+  principais.forEach(destino => atalhos.append(criar(destino)));
 }
 
 async function navegar(tela) {
@@ -317,6 +326,7 @@ function marcarTela(tela) {
     if (item.dataset.tela === tela) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
   });
+  conteudo.scrollTop = 0;
   obter("local-atual").textContent = { gestao: "Gestão", pedidos: "Pedidos", editor: "Novo pedido" }[tela] || recursos[tela].titulo;
 }
 
@@ -655,6 +665,13 @@ async function abrirEditor(id = null, rascunhoSalvo = null) {
 
 function iconeBalcao(tipo) {
   const desenhos = {
+    gestao: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+    novoPedido: "M3 5h2l2.4 12h11l2.6-8H6M9 20h.01M18 20h.01",
+    pedidos: "M5 3h14v18l-3-2-4 2-4-2-3 2zM8 8h8M8 12h8M8 16h5",
+    produtos: "M4 9h16M4 13h16M5 7a7 7 0 0 1 14 0zM5 17h14v3H5z",
+    categorias: "m12 3 9 5-9 5-9-5 9-5zm-9 9 9 5 9-5M3 16l9 5 9-5",
+    adicionais: "M12 5v14M5 12h14",
+    tamanhosbebida: "M6 8h12l-2 13H8L6 8ZM12 8l2-5 4-1M5 8h14",
     lanche: "M4 12a8 7 0 0 1 16 0H4ZM3 15h18M4 18h16l-1 3H5l-1-3ZM10 9h.01M14 9h.01",
     bebida: "M6 8h12l-2 13H8L6 8ZM12 8l2-5 4-1M5 8h14",
     editar: "M4 20l4-.8L20 7l-3-3L5 16l-1 4ZM15 6l3 3",
@@ -1202,28 +1219,15 @@ function desenharCatalogo(chave, regiao) {
   lista.append(filtro.grupo);
   const resultados = elemento("div");
   lista.append(resultados);
-  let formulario;
-  function abrirFormulario(registro = null, acionador = null) {
-    if (window.matchMedia("(max-width: 1050px)").matches) {
-      const dialogo = obter("dialogo");
-      const cadastro = criarFormularioCatalogo(chave, registro, () => dialogo.close());
-      const titulo = cadastro.querySelector("h2");
-      titulo.id = "titulo-cadastro-dialogo";
-      obter("dialogo-conteudo").replaceChildren(cadastro);
-      dialogo.setAttribute("aria-labelledby", titulo.id);
-      dialogo.addEventListener("close", () => dialogo.removeAttribute("aria-labelledby"), { once: true });
-      dialogo.showModal();
-      return;
-    }
-    const anterior = formulario;
-    formulario = criarFormularioCatalogo(chave, registro, () => {
-      const anterior = formulario;
-      formulario = criarFormularioCatalogo(chave);
-      anterior.replaceWith(formulario);
-      acionador?.focus();
-    });
-    anterior.replaceWith(formulario);
-    formulario.querySelector("input,select")?.focus();
+  function abrirFormulario(registro = null) {
+    const dialogo = obter("dialogo");
+    const cadastro = criarFormularioCatalogo(chave, registro, () => dialogo.close());
+    const titulo = cadastro.querySelector("h2");
+    titulo.id = "titulo-cadastro-dialogo";
+    obter("dialogo-conteudo").replaceChildren(cadastro);
+    dialogo.setAttribute("aria-labelledby", titulo.id);
+    dialogo.addEventListener("close", () => dialogo.removeAttribute("aria-labelledby"), { once: true });
+    dialogo.showModal();
   }
   function renderizarLista() {
     resultados.replaceChildren();
@@ -1286,10 +1290,6 @@ function desenharCatalogo(chave, regiao) {
   filtro.input.addEventListener("input", renderizarLista);
   renderizarLista();
   grade.append(lista);
-  if (administrador()) {
-    formulario = criarFormularioCatalogo(chave);
-    grade.append(formulario);
-  }
   regiao.append(grade);
 }
 
@@ -1324,8 +1324,8 @@ function criarFormularioCatalogo(chave, registro = null, aoCancelar = null) {
   const acoes = elemento("div", null, "acoes");
   const salvar = elemento("button", registro ? "Salvar alterações" : "Cadastrar", "principal");
   salvar.type = "submit";
-  acoes.append(salvar);
   if (aoCancelar) acoes.append(botao("Cancelar", aoCancelar, "texto"));
+  acoes.append(salvar);
   formulario.append(erro, acoes);
   formulario.addEventListener("submit", async (evento) => {
     evento.preventDefault();
