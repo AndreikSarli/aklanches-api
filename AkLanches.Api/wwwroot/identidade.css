@@ -320,3 +320,47 @@ dialog .form-catalogo .campos { gap: 12px; }
   .campo-foto { grid-template-columns: 76px minmax(0,1fr); gap: 8px; padding: 8px; }
   .foto-previa { width: 76px; height: 76px; }
 }
+
+/* Busca do cardápio, hierarquia dos indicadores e ações em telas compactas. */
+.cabecalho-cardapio { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.cabecalho-cardapio h2 { color: var(--titulo); font-size: 19px; }
+.busca-cardapio { flex: 0 1 270px; min-width: 0; }
+.busca-cardapio label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.busca-cardapio input { min-height: 44px; }
+#conteudo .indicadores-gestao { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
+#conteudo .indicadores-gestao > div { grid-column: auto; grid-row: auto; display: grid; align-content: start; gap: 9px; min-width: 0; padding: 18px; }
+#conteudo .indicadores-gestao dt { font-size: 14px; }
+#conteudo .indicadores-gestao dd { margin: 0; font-size: clamp(21px,2.5vw,32px); overflow-wrap: anywhere; }
+#conteudo:has(.editor-balcao) { padding-inline-end: 28px; }
+#conteudo .editor-balcao .area-cardapio::after { display: none; }
+#conteudo .painel-comanda { background: #fffdfb; }
+.comanda-mobile .total-comanda-mobile { display: grid; gap: 8px; }
+.comanda-mobile .total-comanda-mobile .principal { min-height: 44px; width: 100%; font-size: 15px; }
+.erro-comanda-mobile:empty { display: none; }
+dialog .form-catalogo { position: static; }
+dialog .form-catalogo > .acoes { position: sticky; bottom: 0; z-index: 1; background: #fffdfb; padding-block: 10px; border-top: 1px solid var(--borda); }
+@media (max-width: 1150px) {
+  #conteudo:has(.editor-balcao) { padding-inline-end: 22px; }
+  #conteudo .indicadores-gestao { gap: 10px; }
+  #conteudo .indicadores-gestao > div { padding: 14px; }
+}
+@media (max-width: 760px) {
+  #conteudo:has(.editor-balcao) { padding-inline-end: 12px; }
+  #conteudo .indicadores-gestao { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  #conteudo .indicadores-gestao > div:first-child { grid-column: 1 / -1; }
+  #conteudo .indicadores-gestao > div { padding: 13px 12px; }
+  #conteudo .indicadores-gestao dt { font-size: 12px; }
+  #conteudo .indicadores-gestao dd { font-size: 22px; }
+  .cabecalho-cardapio { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; }
+  #conteudo .escolha-catalogo.com-foto { grid-template-columns: minmax(0,1fr); align-content: start; }
+  #conteudo .escolha-catalogo .dados-produto { gap: 3px; }
+  #conteudo .escolha-catalogo .dados-produto strong { font-size: 15px; }
+  #conteudo .escolha-catalogo .dados-produto small { font-size: 11px; }
+  #conteudo .escolha-catalogo .acao-produto { font-size: 13px; min-height: 32px; }
+}
+@media (max-width: 350px) {
+  #conteudo:has(.editor-balcao) { padding-inline-end: 8px; }
+}
+@media (max-width: 899px) and (max-height: 500px) and (orientation: landscape) {
+  .comanda-mobile .total-comanda-mobile { grid-auto-flow: row; grid-auto-columns: auto; }
+}

@@ -625,6 +625,7 @@ function categoriaProduto(produtoId) {
 async function abrirEditor(id = null, rascunhoSalvo = null) {
   if (salvandoPedido) return;
   estado.filtroCardapio = null;
+  estado.buscaCardapio = "";
  
   marcarTela("editor");
   const revisaoEditor = ++revisaoTela;
@@ -699,9 +700,19 @@ function botaoComIcone(tipo, rotulo, acao, classe = "") {
   return controle;
 }
 
+function normalizarBusca(valor) {
+  return String(valor ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase("pt-BR");
+}
+
 function desenharCardapioPedido() {
   const painel = elemento("section", null, "cardapio-pedido");
   painel.setAttribute("aria-label", "Cardápio");
+  const cabecalho = elemento("div", null, "cabecalho-cardapio");
+  const busca = campo("Buscar produto", "search", estado.buscaCardapio || "");
+  busca.grupo.className = "busca-cardapio";
+  busca.input.placeholder = "Nome ou código";
+  cabecalho.append(elemento("h2", "Cardápio"), busca.grupo);
+  painel.append(cabecalho);
   const grade = elemento("div", null, "escolhas-catalogo");
   const filtros = elemento("div", null, "acoes filtros-cardapio");
   filtros.setAttribute("role", "group");
@@ -713,6 +724,7 @@ function desenharCardapioPedido() {
     const rotulos = { lanche: "Lanches", bebida: "Bebidas" };
     const filtro = botao(rotulos[tipo] || categoria.nome, () => {
       estado.filtroCardapio = categoria.id;
+      estado.buscaCardapio = "";
       desenharEditor();
       conteudo.querySelector(".filtros-cardapio [aria-pressed=true]")?.focus({ preventScroll: true });
     });
@@ -733,6 +745,7 @@ function desenharCardapioPedido() {
     const adicionar = botao("", () => escolherOpcoesProduto(produto, categoria), "escolha-catalogo");
     const foto = fotoCatalogo(produto, fotosProdutos);
     adicionar.dataset.produtoId = produto.id;
+    adicionar.dataset.busca = normalizarBusca(produto.nome + " " + produto.codigo);
     adicionar.classList.toggle("com-foto", Boolean(foto));
     if (foto) adicionar.append(foto);
     const dados = elemento("span", null, "dados-produto");
@@ -749,7 +762,21 @@ function desenharCardapioPedido() {
   if (!estado.catalogo.produtos.length) {
     painel.append(elemento("p", "O cardápio está vazio. Cadastre produtos para montar pedidos.", "vazio"));
   } else {
-    painel.append(grade);
+    const vazio = elemento("p", "Nenhum produto corresponde à busca.", "vazio");
+    vazio.setAttribute("role", "status");
+    painel.append(grade, vazio);
+    function filtrar() {
+      estado.buscaCardapio = busca.input.value;
+      const termo = normalizarBusca(estado.buscaCardapio);
+      let visiveis = 0;
+      for (const produto of grade.children) {
+        produto.hidden = !produto.dataset.busca.includes(termo);
+        if (!produto.hidden) visiveis++;
+      }
+      vazio.hidden = visiveis > 0;
+    }
+    busca.input.addEventListener("input", filtrar);
+    filtrar();
   }
   return painel;
 }
@@ -1066,7 +1093,15 @@ function montarItensResumo(destino) {
 function atualizarComandaMobile(valores) {
   const lista = obter("itens-comanda-mobile");
   lista.replaceChildren(montarItensResumo(lista));
-  obter("total-comanda-mobile").replaceChildren(...linhasTotalComanda(valores));
+  const rodape = obter("total-comanda-mobile");
+  const erro = elemento("p", "", "erro erro-comanda-mobile");
+  erro.id = "erro-comanda-mobile";
+  erro.setAttribute("role", "alert");
+  const salvar = elemento("button", estado.pedidoId ? "Salvar alterações" : "Finalizar pedido", "principal");
+  salvar.type = "submit";
+  salvar.setAttribute("form", "form-pedido");
+  salvar.disabled = !estado.rascunho.some(item => item.produtoId);
+  rodape.replaceChildren(...linhasTotalComanda(valores), erro, salvar);
 }
 
 function linhasTotalComanda(valores) {
@@ -1151,11 +1186,12 @@ async function salvarPedido(evento) {
   const salvar = evento.submitter;
   const sessaoDoPedido = estado.sessao;
   obter("erro-pedido").textContent = "";
+  if (obter("erro-comanda-mobile")) obter("erro-comanda-mobile").textContent = "";
   try {
     validarRascunho();
     salvandoPedido = true;
     document
-      .querySelectorAll("#form-pedido input, #form-pedido select, #form-pedido button, .painel-comanda button, #rodape-comanda button")
+      .querySelectorAll("#form-pedido input, #form-pedido select, #form-pedido button, .painel-comanda button, #rodape-comanda button, #comanda-mobile button")
       .forEach((controle) => {
         controle.disabled = true;
       });
@@ -1168,6 +1204,7 @@ async function salvarPedido(evento) {
     if (estado.sessao !== sessaoDoPedido) return;
     estado.rascunho = [];
     salvandoPedido = false;
+    if (obter("comanda-mobile").open) obter("comanda-mobile").close();
     await navegar("pedidos");
     informar(editando ? "Pedido atualizado com os preços atuais." : "Pedido registrado.");
     if (pedido?.id) await mostrarDetalhes(pedido.id);
@@ -1175,13 +1212,17 @@ async function salvarPedido(evento) {
     if (estado.sessao !== sessaoDoPedido) return;
     salvandoPedido = false;
     document
-      .querySelectorAll("#form-pedido input, #form-pedido select, #form-pedido button, .painel-comanda button, #rodape-comanda button")
+      .querySelectorAll("#form-pedido input, #form-pedido select, #form-pedido button, .painel-comanda button, #rodape-comanda button, #comanda-mobile button")
       .forEach((controle) => {
         controle.disabled = false;
       });
     if (obter("erro-pedido")) {
       obter("erro-pedido").textContent = erro.message;
-      obter("erro-pedido").scrollIntoView({ block: "nearest" });
+      const erroMobile = obter("erro-comanda-mobile");
+      if (obter("comanda-mobile").open && erroMobile) {
+        erroMobile.textContent = erro.message;
+        erroMobile.scrollIntoView({ block: "nearest" });
+      } else obter("erro-pedido").scrollIntoView({ block: "nearest" });
     } else if (estado.sessao) informar(erro.message);
     if (salvar) {
       salvar.disabled = false;
@@ -1465,6 +1506,7 @@ function criarFormularioCatalogo(chave, registro = null, aoCancelar = null) {
     } catch (falha) {
       if (estado.sessao !== sessaoDoCadastro) return;
       erro.textContent = falha.message;
+      erro.scrollIntoView({ block: "nearest" });
       salvando = false;
       formulario.querySelectorAll("input, select, button").forEach((controle) => {
         controle.disabled = false;
