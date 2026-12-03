@@ -86,6 +86,43 @@ try {
     Confirmar ((Requisitar GET 'categorias' $null 'token-invalido').Status -eq 401) 'Token inválido retorna 401'
     Confirmar ((Requisitar POST 'categorias' @{ nome = "$prefixo-proibida" } $operador.Dados.token).Status -eq 403) 'Operador não altera catálogo'
 
+    # Fotos: conteúdo real, permissão, substituição, manutenção e remoção.
+    $pngVermelho = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGPcIiLCgA0wYRUdtBIAsdAA7FGwrcQAAAAASUVORK5CYII='
+    $pngVerde = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGMU2SLCgA0wYRUdtBIAsTAA7CDI6bYAAAAASUVORK5CYII='
+    $categoriaFoto = Esperar POST 'categorias' @{ nome = "$prefixo-foto" } 201 'Criar categoria para teste de foto'
+    foreach ($recurso in @('produtos', 'adicionais')) {
+        $dtoFoto = @{ nome = "$prefixo-$recurso"; preco = 3.50; foto = $pngVermelho; alterarFoto = $true }
+        if ($recurso -eq 'produtos') {
+            $dtoFoto.codigo = "$prefixo-foto"
+            $dtoFoto.categoriaId = $categoriaFoto.id
+        }
+        $registroFoto = Esperar POST $recurso $dtoFoto 201 "Criar $recurso com foto"
+        $caminhoFoto = "$recurso/$($registroFoto.id)"
+        $original = Esperar GET $caminhoFoto $null 200 "Consultar foto de $recurso"
+        $bytes = [Convert]::FromBase64String($original.foto)
+        Confirmar ($bytes.Length -gt 12 -and [Text.Encoding]::ASCII.GetString($bytes, 0, 4) -eq 'RIFF' -and [Text.Encoding]::ASCII.GetString($bytes, 8, 4) -eq 'WEBP') "Foto de $recurso recodificada em WebP"
+        $dtoFoto.nome += '-editado'
+        $dtoFoto.Remove('foto')
+        $dtoFoto.Remove('alterarFoto')
+        $null = Esperar PUT $caminhoFoto $dtoFoto 204 "Renomear $recurso sem foto no corpo"
+        $mantida = Esperar GET $caminhoFoto $null 200 "Consultar foto mantida de $recurso"
+        Confirmar ($mantida.foto -ceq $original.foto) "Renomear $recurso mantém a foto"
+        $dtoFoto.alterarFoto = $true
+        $dtoFoto.foto = $pngVerde
+        Confirmar ((Requisitar PUT $caminhoFoto $dtoFoto $operador.Dados.token).Status -eq 403) "Operador não altera foto de $recurso"
+        $null = Esperar PUT $caminhoFoto $dtoFoto 204 "Substituir foto de $recurso"
+        $substituida = Esperar GET $caminhoFoto $null 200 "Consultar foto substituída"
+        Confirmar ($substituida.foto -and $substituida.foto -cne $original.foto) "Foto de $recurso foi substituída"
+        $dtoFoto.foto = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('arquivo que não é imagem'))
+        $null = Esperar PUT $caminhoFoto $dtoFoto 400 "Recusar arquivo inválido em $recurso"
+        $aposFalha = Esperar GET $caminhoFoto $null 200 "Consultar registro após falha"
+        Confirmar ($aposFalha.foto -ceq $substituida.foto) "Arquivo inválido não substitui foto"
+        $dtoFoto.foto = $null
+        $null = Esperar PUT $caminhoFoto $dtoFoto 204 "Remover foto de $recurso"
+        $removida = Esperar GET $caminhoFoto $null 200 "Consultar registro sem foto"
+        Confirmar ($null -eq $removida.foto -and $null -eq $removida.fotoOriginal) "Foto removida de $recurso"
+    }
+
     $categoria = Esperar POST 'categorias' @{ nome = "$prefixo-categoria" } 201 'Criar categoria'
     $null = Esperar GET "categorias/$($categoria.id)" $null 200 'Consultar categoria por id'
     $null = Esperar PUT "categorias/$($categoria.id)" @{ nome = "$prefixo-editada" } 204 'Editar categoria'

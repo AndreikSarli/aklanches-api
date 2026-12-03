@@ -34,7 +34,8 @@ namespace AkLanches.Api.Services
                 Nome = dto.Nome,
                 Preco = dto.Preco,
                 CategoriaId = dto.CategoriaId,
-                Codigo = dto.Codigo
+                Codigo = dto.Codigo,
+                Foto = FotoCatalogoService.Preparar(dto.Foto)
             };
             await _produtoRepository.CadastrarAsync(produto);
             return produto;
@@ -52,6 +53,11 @@ namespace AkLanches.Api.Services
             produto.Preco = dto.Preco;
             produto.CategoriaId = dto.CategoriaId;
             produto.Codigo = dto.Codigo;
+            if (dto.AlterarFoto || dto.Foto is not null)
+            {
+                produto.Foto = FotoCatalogoService.Preparar(dto.Foto);
+                produto.FotoOriginal = null;
+            }
             await _produtoRepository.SalvarAsync();
             return true;
         }

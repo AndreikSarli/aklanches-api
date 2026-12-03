@@ -43,7 +43,23 @@ namespace AkLanches.Api.Data
                     Codigo = produto.Codigo,
                     Nome = produto.Nome,
                     Preco = produto.Preco,
-                    CategoriaId = produto.Categoria.Id
+                    CategoriaId = produto.Categoria.Id,
+                    FotoOriginal = produto.Codigo switch
+                    {
+                        "LAN-101" => "x-burguer",
+                        "LAN-102" => "x-salada",
+                        "LAN-103" => "x-bacon",
+                        "LAN-104" => "x-egg",
+                        "LAN-105" => "x-frango",
+                        "LAN-106" => "x-calabresa",
+                        "BEB-201" => "agua mineral",
+                        "BEB-202" => "coca-cola",
+                        "BEB-203" => "suco natural",
+                        "BEB-204" => "sprite",
+                        "BEB-205" => "guarana antarctica",
+                        "BEB-206" => "fanta uva",
+                        _ => null
+                    }
                 });
             }
 
@@ -55,7 +71,19 @@ namespace AkLanches.Api.Data
             foreach (var adicional in adicionais)
             {
                 if (!await _context.Adicionais.AnyAsync(item => item.Nome == adicional.Nome))
-                    _context.Adicionais.Add(new Adicional { Nome = adicional.Nome, Preco = adicional.Preco });
+                    _context.Adicionais.Add(new Adicional
+                    {
+                        Nome = adicional.Nome,
+                        Preco = adicional.Preco,
+                        FotoOriginal = adicional.Nome switch
+                        {
+                            "Queijo Extra" => "queijo extra",
+                            "Bacon Extra" => "bacon extra",
+                            "Hambúrguer Extra" => "hamburguer extra",
+                            "Ovo Extra" => "ovo extra",
+                            _ => null
+                        }
+                    });
             }
 
             var tamanhos = new (string Descricao, decimal Acrescimo)[]

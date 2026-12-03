@@ -15,5 +15,12 @@ namespace AkLanches.Api.Models
         public int CategoriaId { get; set; }
         [Column("codigo")]
         public string Codigo { get; set; } = string.Empty;
+
+        [Column("foto", TypeName = "mediumblob")]
+        public byte[]? Foto { get; set; }
+
+        [System.ComponentModel.DataAnnotations.MaxLength(40)]
+        [Column("foto_original")]
+        public string? FotoOriginal { get; set; }
     }
 }

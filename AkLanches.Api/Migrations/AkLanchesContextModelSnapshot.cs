@@ -33,6 +33,15 @@ namespace AkLanches.Api.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<byte[]>("Foto")
+                        .HasColumnType("mediumblob")
+                        .HasColumnName("foto");
+
+                    b.Property<string>("FotoOriginal")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)")
+                        .HasColumnName("foto_original");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -211,6 +220,15 @@ namespace AkLanches.Api.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)")
                         .HasColumnName("codigo");
+
+                    b.Property<byte[]>("Foto")
+                        .HasColumnType("mediumblob")
+                        .HasColumnName("foto");
+
+                    b.Property<string>("FotoOriginal")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)")
+                        .HasColumnName("foto_original");
 
                     b.Property<string>("Nome")
                         .IsRequired()

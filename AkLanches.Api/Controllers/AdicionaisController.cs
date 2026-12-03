@@ -45,6 +45,7 @@ namespace AkLanches.Api.Controllers
         [ProducesResponseType(typeof(Adicional), StatusCodes.Status201Created)]
         [HttpPost]
         [Authorize(Roles = "Administrador")]
+        [RequestSizeLimit(7_100_000)]
         public async Task<IActionResult> Cadastrar([FromBody] AdicionalCadastroDTO dto)
         {
             var adicional = await _adicionalService.CadastrarAsync(dto);
@@ -54,6 +55,7 @@ namespace AkLanches.Api.Controllers
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [HttpPut("{id}")]
         [Authorize(Roles = "Administrador")]
+        [RequestSizeLimit(7_100_000)]
         public async Task<IActionResult> Atualizar(int id, [FromBody] AdicionalCadastroDTO dto)
         {
             if (!await _adicionalService.AtualizarAsync(id, dto))

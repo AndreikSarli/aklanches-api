@@ -30,7 +30,8 @@ namespace AkLanches.Api.Services
             var adicional = new Adicional
             {
                 Nome = dto.Nome,
-                Preco = dto.Preco
+                Preco = dto.Preco,
+                Foto = FotoCatalogoService.Preparar(dto.Foto)
             };
             await _adicionalRepository.CadastrarAsync(adicional);
             return adicional;
@@ -46,6 +47,11 @@ namespace AkLanches.Api.Services
             Validar(dto);
             adicional.Nome = dto.Nome;
             adicional.Preco = dto.Preco;
+            if (dto.AlterarFoto || dto.Foto is not null)
+            {
+                adicional.Foto = FotoCatalogoService.Preparar(dto.Foto);
+                adicional.FotoOriginal = null;
+            }
             await _adicionalRepository.SalvarAsync();
             return true;
         }

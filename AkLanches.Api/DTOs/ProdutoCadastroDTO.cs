@@ -21,5 +21,12 @@ namespace AkLanches.Api.DTOs
         [MinLength(3, ErrorMessage = "O código deve ter no mínimo 3 caracteres.")]
         [MaxLength(20)]
         public string Codigo { get; set; } = string.Empty;
+
+        // Ausência da foto mantém o cadastro existente.
+        // AlterarFoto = true com Foto = null remove a imagem.
+        public bool AlterarFoto { get; set; }
+
+        [MaxLength(5 * 1024 * 1024)]
+        public byte[]? Foto { get; set; }
     }
 }

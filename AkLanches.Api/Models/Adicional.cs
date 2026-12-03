@@ -13,5 +13,12 @@ namespace AkLanches.Api.Models
         public string Nome { get; set; } = string.Empty;
         [Column("preco", TypeName = "decimal(10,2)")]
         public decimal Preco { get; set; }
+
+        [Column("foto", TypeName = "mediumblob")]
+        public byte[]? Foto { get; set; }
+
+        [System.ComponentModel.DataAnnotations.MaxLength(40)]
+        [Column("foto_original")]
+        public string? FotoOriginal { get; set; }
     }
 }

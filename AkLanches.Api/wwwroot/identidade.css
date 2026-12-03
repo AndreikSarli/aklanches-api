@@ -302,3 +302,21 @@ dialog .form-catalogo .campos { gap: 12px; }
   #conteudo { padding-inline: 8px; }
   #conteudo .escolhas-catalogo { grid-template-columns: minmax(0,1fr); }
 }
+
+/* Imagens dos cadastros */
+.foto-catalogo.foto-enviada { background-position: center; background-repeat: no-repeat; background-size: contain; mix-blend-mode: normal; }
+.foto-catalogo.sem-foto { display: inline-grid; place-items: center; background: #f2e8dc; color: #76675e; border-radius: 8px; text-align: center; overflow: hidden; }
+.foto-catalogo.sem-foto small { color: inherit; font-size: 10px; padding: 3px; line-height: 1.1; }
+.campo-foto { display: grid; grid-template-columns: 104px minmax(0,1fr); align-items: center; gap: 14px; margin: 16px 0; padding: 12px; border: 1px solid var(--borda); border-radius: 12px; background: #fcf9f6; }
+.foto-previa { width: 104px; height: 104px; border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; background: #f2e8dc; }
+.foto-previa > .foto-catalogo, .foto-previa > img { display: grid; width: 100%; height: 100%; margin: 0; object-fit: contain; mix-blend-mode: normal; }
+.foto-previa > img { display: block; }
+.foto-opcoes { display: grid; gap: 6px; min-width: 0; }
+.foto-opcoes button { width: fit-content; min-height: 44px; font-size: 13px; padding: 7px 10px; }
+.foto-opcoes small { font-size: 12px; }
+.foto-opcoes .erro { margin: 0; }
+.foto-opcoes .erro:empty { display: none; }
+@media (max-width: 350px) {
+  .campo-foto { grid-template-columns: 76px minmax(0,1fr); gap: 8px; padding: 8px; }
+  .foto-previa { width: 76px; height: 76px; }
+}

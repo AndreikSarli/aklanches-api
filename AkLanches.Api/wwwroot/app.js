@@ -731,7 +731,7 @@ function desenharCardapioPedido() {
       (categoria === "lanche" && estado.catalogo.adicionais.length > 0) ||
       (categoria === "bebida" && estado.catalogo.tamanhosbebida.length > 0);
     const adicionar = botao("", () => escolherOpcoesProduto(produto, categoria), "escolha-catalogo");
-    const foto = fotoCatalogo(produto.nome, fotosProdutos);
+    const foto = fotoCatalogo(produto, fotosProdutos);
     adicionar.dataset.produtoId = produto.id;
     adicionar.classList.toggle("com-foto", Boolean(foto));
     if (foto) adicionar.append(foto);
@@ -822,7 +822,7 @@ function escolherOpcoesProduto(produto, categoria, indice = null) {
   for (const opcao of opcoes) {
     const escolha = elemento(lanche ? "div" : "label", null, lanche ? "opcao-produto opcao-adicional" : "opcao-produto");
     if (lanche) {
-      const foto = fotoCatalogo(opcao.nome, fotosAdicionais);
+      const foto = fotoCatalogo(opcao, fotosAdicionais);
       if (foto) escolha.append(foto);
       const descricao = elemento("span", null, "descricao-adicional");
       descricao.append(elemento("strong", opcao.nome), elemento("small", "+" + moeda(opcao.preco) + " por unidade"));
@@ -939,15 +939,26 @@ const fotosAdicionais = {
   "ovo extra": ["ovo-extra", 0, 1, 1],
 };
 
-function fotoCatalogo(nome, fotos) {
+function fotoCatalogo(registro, fotos) {
   const imagem = elemento("span", null, "foto-catalogo");
   imagem.setAttribute("aria-hidden", "true");
-  const chave = nome
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-  if (!Object.hasOwn(fotos, chave)) return null;
+
+  if (typeof registro.foto === "string" && /^[A-Za-z0-9+/]+={0,2}$/.test(registro.foto)) {
+    imagem.classList.add("foto-enviada");
+    imagem.style.backgroundImage = "url(data:image/webp;base64," + registro.foto + ")";
+    return imagem;
+  }
+
+  // O nome só é consultado ao acessar uma API anterior à migration de fotos.
+  const chave = Object.hasOwn(registro, "fotoOriginal")
+    ? registro.fotoOriginal
+    : (registro.nome || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+  if (!chave || !Object.hasOwn(fotos, chave)) {
+    imagem.classList.add("sem-foto");
+    imagem.append(elemento("small", "Sem foto"));
+    return imagem;
+  }
 
   const [arquivo, posicao, linhas = 2, colunas = 3] = fotos[chave];
   const recorte = arquivo === "lanches-recortes" || linhas === 1;
@@ -994,7 +1005,7 @@ function montarItensResumo(destino) {
     if (!produto) return;
     const linha = elemento("li", null, "item-resumo");
     const nome = elemento("span", null, "produto-resumo");
-    const foto = fotoCatalogo(produto.nome, fotosProdutos);
+    const foto = fotoCatalogo(produto, fotosProdutos);
     if (foto) nome.append(foto);
     const descricao = elemento("span");
     descricao.append(elemento("strong", produto.nome));
@@ -1262,7 +1273,7 @@ function desenharCatalogo(chave, regiao) {
         const legenda = elemento("span", rotulo, "rotulo-celula");
         legenda.setAttribute("aria-hidden", "true");
         const conteudoCelula = elemento("span", null, "valor-celula");
-        const foto = nome === "nome" && fotos ? fotoCatalogo(registro.nome, fotos) : null;
+        const foto = nome === "nome" && fotos ? fotoCatalogo(registro, fotos) : null;
         if (foto) {
           celula.classList.add("celula-com-foto");
           conteudoCelula.append(foto);
@@ -1291,6 +1302,103 @@ function desenharCatalogo(chave, regiao) {
   renderizarLista();
   grade.append(lista);
   regiao.append(grade);
+}
+
+// Seleção da foto é local até salvar o cadastro; o servidor valida e recodifica o arquivo.
+function criarCampoFoto(chave, registro, salvar) {
+  const grupo = elemento("div", null, "campo-foto");
+  const preview = elemento("div", null, "foto-previa");
+  const opcoes = elemento("div", null, "foto-opcoes");
+  const arquivo = elemento("input");
+  arquivo.type = "file";
+  arquivo.accept = "image/jpeg,image/png,image/webp";
+  arquivo.hidden = true;
+  const erro = elemento("p", "", "erro");
+  erro.setAttribute("role", "alert");
+  const escolher = botao("Selecionar foto", () => arquivo.click());
+  const remover = botao("Remover foto", () => {
+    revisao++;
+    pendente = null;
+    processando = false;
+    salvar.disabled = false;
+    erro.textContent = "";
+    mostrar();
+  }, "texto perigo");
+  const fotos = chave === "produtos" ? fotosProdutos : fotosAdicionais;
+  let pendente;
+  let revisao = 0;
+  let processando = false;
+
+  function mostrar() {
+    preview.replaceChildren();
+    if (pendente) {
+      const img = elemento("img");
+      img.src = pendente;
+      img.alt = "Prévia da foto selecionada";
+      preview.append(img);
+      remover.disabled = false;
+    } else {
+      const item = pendente === null ? { fotoOriginal: null } : (registro || { fotoOriginal: null });
+      const foto = fotoCatalogo(item, fotos);
+      preview.append(foto);
+      remover.disabled = foto.classList.contains("sem-foto");
+    }
+  }
+
+  arquivo.addEventListener("change", async () => {
+    const foto = arquivo.files?.[0];
+    arquivo.value = "";
+    if (!foto) return;
+    const atual = ++revisao;
+    erro.textContent = "";
+    if (!["image/jpeg", "image/png", "image/webp"].includes(foto.type) || !foto.size || foto.size > 5 * 1024 * 1024) {
+      erro.textContent = "Escolha uma foto JPG, PNG ou WebP de até 5 MB.";
+      processando = false;
+      salvar.disabled = false;
+      return;
+    }
+    processando = true;
+    salvar.disabled = true;
+    let bitmap;
+    try {
+      bitmap = await createImageBitmap(foto);
+      if (bitmap.width > 4096 || bitmap.height > 4096 || bitmap.width * bitmap.height > 16000000)
+        throw new Error("A foto deve ter até 4096 × 4096 pixels (16 megapixels).");
+      const escala = Math.min(1, 640 / Math.max(bitmap.width, bitmap.height));
+      const canvas = elemento("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * escala));
+      canvas.height = Math.max(1, Math.round(bitmap.height * escala));
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const preparada = canvas.toDataURL("image/webp", .84);
+      if (atual !== revisao || !grupo.isConnected) return;
+      if (!/^data:image\/(webp|png|jpeg);base64,/.test(preparada)) throw new Error("Não foi possível preparar a foto.");
+      pendente = preparada;
+      mostrar();
+    } catch (falha) {
+      if (atual === revisao && grupo.isConnected) erro.textContent = falha.message || "Não foi possível abrir a foto.";
+    } finally {
+      bitmap?.close();
+      if (atual === revisao && grupo.isConnected) {
+        processando = false;
+        salvar.disabled = false;
+      }
+    }
+  });
+
+  opcoes.append(elemento("strong", "Foto (opcional)"), arquivo, escolher, remover,
+    elemento("small", "JPG, PNG ou WebP · até 5 MB", "secundario"), erro);
+  grupo.append(preview, opcoes);
+  mostrar();
+
+  return {
+    grupo,
+    estaProcessando: () => processando,
+    preencher: (dto) => {
+      if (pendente === undefined) return;
+      dto.alterarFoto = true;
+      dto.foto = pendente === null ? null : pendente.slice(pendente.indexOf(",") + 1);
+    }
+  };
 }
 
 function criarFormularioCatalogo(chave, registro = null, aoCancelar = null) {
@@ -1324,12 +1432,14 @@ function criarFormularioCatalogo(chave, registro = null, aoCancelar = null) {
   const acoes = elemento("div", null, "acoes");
   const salvar = elemento("button", registro ? "Salvar alterações" : "Cadastrar", "principal");
   salvar.type = "submit";
+  const foto = ["produtos", "adicionais"].includes(chave) ? criarCampoFoto(chave, registro, salvar) : null;
+  if (foto) formulario.insertBefore(foto.grupo, campos);
   if (aoCancelar) acoes.append(botao("Cancelar", aoCancelar, "texto"));
   acoes.append(salvar);
   formulario.append(erro, acoes);
   formulario.addEventListener("submit", async (evento) => {
     evento.preventDefault();
-    if (salvando) return;
+    if (salvando || foto?.estaProcessando()) return;
     erro.textContent = "";
     const dto = {};
     for (const [nome, , tipo] of recurso.campos)
@@ -1338,6 +1448,7 @@ function criarFormularioCatalogo(chave, registro = null, aoCancelar = null) {
       erro.textContent = "Preencha os campos sem usar somente espaços.";
       return;
     }
+    foto?.preencher(dto);
     const sessaoDoCadastro = estado.sessao;
     const revisaoDoCadastro = revisaoTela;
     salvando = true;
