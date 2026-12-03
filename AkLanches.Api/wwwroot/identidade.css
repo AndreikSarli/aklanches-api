@@ -972,3 +972,36 @@ dialog button.fechar-dialogo:active {
   background: #78090f18;
 }
 .cabecalho-comanda-mobile > form { margin: 0; flex: none; }
+
+/* Ações da comanda mobile: mesma geometria, hierarquia por cor. */
+#comanda-mobile .comanda-foot > .primary,
+#comanda-mobile .comanda-foot > .continuar-pedido {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  margin: 0;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+#comanda-mobile .comanda-foot > .primary { margin-top: 4px; }
+#comanda-mobile .comanda-foot > .continuar-pedido {
+  background: #fffaf4;
+  border: 1px solid #ddcbbd;
+  color: var(--vinho);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+@media (hover: hover) {
+  #comanda-mobile .comanda-foot > .continuar-pedido:hover {
+    background: #f5e8da;
+    border-color: #bca18e;
+  }
+}
+#comanda-mobile .comanda-foot > .continuar-pedido:active {
+  background: #f0e0d1;
+}

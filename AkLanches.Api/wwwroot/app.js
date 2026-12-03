@@ -1059,7 +1059,7 @@ function montarItensResumo(destino) {
 function atualizarComandaMobile(valores) {
   const lista=obter("itens-comanda-mobile");lista.replaceChildren(montarItensResumo(lista));
   const erro=elemento("p","","erro");erro.id="erro-comanda-mobile";erro.setAttribute("role","alert");
-  obter("total-comanda-mobile").replaceChildren(...linhasTotalComanda(valores),erro,botaoSalvarPedido(),botao("Continuar pedido",()=>obter("comanda-mobile").close(),"ghost"));
+  obter("total-comanda-mobile").replaceChildren(...linhasTotalComanda(valores),erro,botaoSalvarPedido(),botao("Continuar pedido",()=>obter("comanda-mobile").close(),"continuar-pedido"));
 }
 
 function linhasTotalComanda(valores) {
