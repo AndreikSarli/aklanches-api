@@ -934,3 +934,41 @@ dialog::backdrop { background:#35100c88; }
   }
   #login .login-form .primary::after { display: none; }
 }
+
+/* Fechamento padronizado dos diálogos: X visível e área de toque quadrada. */
+dialog button.fechar-dialogo {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--vinho);
+  box-shadow: none;
+  transition: background-color 150ms ease;
+}
+dialog button.fechar-dialogo svg {
+  display: block;
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (hover: hover) {
+  dialog button.fechar-dialogo:hover {
+    background: #78090f0d;
+  }
+}
+dialog button.fechar-dialogo:active {
+  background: #78090f18;
+}
+.cabecalho-comanda-mobile > form { margin: 0; flex: none; }

@@ -715,6 +715,7 @@ function botaoComIcone(tipo, rotulo, acao, classe = "") {
   controle.setAttribute("aria-label", rotulo);
   controle.title = rotulo;
   controle.append(iconeBalcao(tipo));
+  if (tipo === "fechar") controle.classList.add("fechar-dialogo");
   return controle;
 }
 
