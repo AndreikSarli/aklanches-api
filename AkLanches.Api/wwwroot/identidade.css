@@ -888,3 +888,49 @@ dialog::backdrop { background:#35100c88; }
     border-radius: 12px;
   }
 }
+
+/* Feedback visual do botão de entrada, sem movimento contínuo. */
+#login .login-form .primary {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 180ms ease, box-shadow 220ms ease, filter 220ms ease;
+}
+#login .login-form .primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: linear-gradient(115deg, transparent 25%, #ffffff45 50%, transparent 75%);
+  transform: translateX(-110%);
+  transition: transform 550ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  #login .login-form .primary:not(:disabled):hover {
+    transform: translateY(-2px);
+    box-shadow: 0 7px 18px #a6571833;
+    filter: brightness(1.035);
+  }
+  #login .login-form .primary:not(:disabled):hover::after {
+    transform: translateX(110%);
+  }
+}
+#login .login-form .primary:not(:disabled):active {
+  transform: scale(.98);
+  box-shadow: none;
+  filter: brightness(.97);
+}
+#login .login-form .primary:disabled {
+  cursor: wait;
+  opacity: .8;
+}
+@media (prefers-reduced-motion: reduce) {
+  #login .login-form .primary,
+  #login .login-form .primary::after {
+    transition: none !important;
+    transform: none !important;
+  }
+  #login .login-form .primary::after { display: none; }
+}
