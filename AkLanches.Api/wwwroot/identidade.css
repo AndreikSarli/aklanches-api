@@ -1161,3 +1161,16 @@ dialog button.fechar-dialogo:active {
   #confirmacao { padding: 16px; }
   .confirmacao-acoes { grid-template-columns: 1fr; }
 }
+
+/* Centraliza o rótulo da ação principal sem somar a largura do ícone. */
+.comanda-foot > button.primary:has(> svg) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 6px;
+  text-align: center;
+}
+.comanda-foot > button.primary:has(> svg) > svg {
+  grid-column: 1;
+  justify-self: end;
+}
