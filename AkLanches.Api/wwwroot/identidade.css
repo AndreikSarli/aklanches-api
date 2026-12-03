@@ -1174,3 +1174,64 @@ dialog button.fechar-dialogo:active {
   grid-column: 1;
   justify-self: end;
 }
+
+/* Cabeçalho desktop: navegação centralizada no espaço entre marca e conta. */
+@media (min-width: 1151px) {
+  .shell .topbar-inner {
+    gap: clamp(24px, 2.5vw, 40px);
+  }
+  .shell .topbar-inner > .brand-logo,
+  .shell .topbar-inner > .account { flex: 0 0 auto; }
+  .shell .topbar-inner > .account { margin-left: 0; }
+  .shell .topbar-inner > .nav {
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: center;
+    gap: clamp(5px, .65vw, 12px);
+  }
+}
+@media (min-width: 1151px) and (max-width: 1280px) {
+  .shell .topbar-inner { gap: 24px; }
+  .shell .topbar-inner > .nav { gap: 4px; }
+  .shell .nav button { padding-inline: 8px; }
+}
+
+/* Conta: menu compacto, em vez de um botão dentro de outro cartão. */
+#opcoes-conta:popover-open {
+  width: min(190px, calc(100vw - 24px));
+  padding: 6px;
+  border-radius: 11px;
+  box-shadow: 0 8px 22px #33070724;
+}
+#opcoes-conta:popover-open:has(.identidade-conta[hidden]) {
+  width: min(146px, calc(100vw - 24px));
+}
+#opcoes-conta .identidade-conta {
+  padding: 7px 8px 9px;
+  margin: 0 0 4px;
+  border-bottom: 1px solid #eee2d7;
+  font-size: 13px;
+}
+#opcoes-conta .identidade-conta .secundario { font-size: 12px; }
+#opcoes-conta #sair {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #a1222b;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+#opcoes-conta #sair .ico { width: 17px; height: 17px; }
+@media (hover: hover) {
+  #opcoes-conta #sair:hover { background: #f8e8e3; }
+}
+#opcoes-conta #sair:active { background: #f2dcd6; }
