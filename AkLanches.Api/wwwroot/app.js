@@ -203,7 +203,10 @@ function prepararConta(evento) {
   marcarMenu(false);
   const { nome, perfil } = estado.sessao;
   const noCelular = evento.currentTarget.id === "conta-mobile";
-  const mesmoNome = nome.trim().localeCompare(perfil.trim(), "pt-BR", { sensitivity: "base" }) === 0;
+  const nomeNormalizado = normalizarBusca(nome);
+  const perfilNormalizado = normalizarBusca(perfil);
+  const mesmoNome = nomeNormalizado === perfilNormalizado ||
+    (perfilNormalizado === "administrador" && nomeNormalizado === "admin");
   const nomeConta = obter("nome-conta-mobile");
   const perfilConta = obter("perfil-conta-mobile");
   nomeConta.textContent = mesmoNome ? perfil : nome;
