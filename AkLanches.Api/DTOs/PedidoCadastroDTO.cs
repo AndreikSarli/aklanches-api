@@ -4,6 +4,9 @@ namespace AkLanches.Api.DTOs
 {
     public class PedidoCadastroDTO
     {
+        [MaxLength(100)]
+        public string? NomeCliente { get; set; }
+
         [Required, MinLength(1), MaxLength(100)]
         public List<ItemPedidoCadastroDTO> Itens { get; set; } = new();
     }

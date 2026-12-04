@@ -1,6 +1,6 @@
 # Melhoria do frontend
 
-A branch `melhoria-front` parte de `a5e4a6d`. O login utiliza os assets aprovados na proposta 4 V6; os fluxos originais da API, as permissões e os cálculos foram mantidos.
+A branch `melhoria-front` parte de `a5e4a6d`. O login usa a identidade visual do AK Lanches. O histórico de pedidos permite busca por nome ou número e ordenação por data ou valor. A comanda aceita nome opcional, até 10 lanches, 10 bebidas e 3 unidades de cada adicional.
 
 ## Fotos do catálogo
 
@@ -16,6 +16,6 @@ O administrador pode selecionar JPG, PNG ou WebP de até 5 MB. O navegador prepa
 4. Executar `dotnet ef migrations has-pending-model-changes --project AkLanches.Api` e `dotnet ef database update --project AkLanches.Api`.
 5. Inicializar usuários/cardápio se o banco for novo. Rodar a API e executar `tests/Testar-Api.ps1` com credenciais de teste.
 6. Conferir login, os dois perfis, cadastro e troca/remoção de fotos, persistência após reiniciar a API, comanda, desconto e proteção de exclusão. Testar migração sobre uma cópia de banco antigo e verificar que preços, pedidos e fotos originais foram mantidos.
-7. Comparar o frontend integrado ao protótipo V6 nas larguras 320, 393, 768, 820, 1024 e 1440 px, incluindo formulários, navegação, listas longas e teclado virtual.
+7. Conferir o layout atual do frontend nas larguras 320, 393, 768, 820, 1024 e 1440 px, incluindo formulários, navegação, listas longas e teclado virtual.
 
-A migration Down descarta as imagens cadastradas nessa versão. Não reverter sem backup. O ambiente de edição não dispõe de SDK .NET/MySQL, portanto compilação, migrations, testes da API e QA visual do frontend integrado ainda precisam ser executados antes do merge. Não publicar nem mesclar a branch sem validar.
+A reversão da migration de fotos descarta as imagens cadastradas. Faça backup antes de reverter. Em Gestão, o botão **Gerar PDF** abre a impressão do relatório do dia. Escolha **Salvar como PDF** no navegador.

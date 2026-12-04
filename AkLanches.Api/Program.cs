@@ -98,6 +98,7 @@ namespace AkLanches.Api
                 {
                     [new OpenApiSecuritySchemeReference("Bearer", documento)] = new List<string>()
                 });
+                options.OperationFilter<OperacaoAnonimaSwagger>();
             });
 
             var app = builder.Build();

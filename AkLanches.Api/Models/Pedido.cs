@@ -4,6 +4,8 @@ namespace AkLanches.Api.Models
     {
         public int Id { get; set; }
 
+        public string? NomeCliente { get; set; }
+
         public DateTime DataPedido { get; set; }
 
         public decimal Subtotal { get; set; }

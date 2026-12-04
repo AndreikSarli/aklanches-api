@@ -1,6 +1,6 @@
 "use strict";
 
-const estado = { sessao: null, tela: "pedidos", catalogo: {}, pedidos: [], rascunho: [], pedidoId: null };
+const estado = { sessao: null, tela: "pedidos", catalogo: {}, pedidos: [], rascunho: [], nomeCliente: "", pedidoId: null };
 const chaveSessao = "ak-lanches-sessao";
 const recursos = {
   produtos: {
@@ -123,6 +123,7 @@ function guardarSessao() {
         tela: estado.tela,
         pedidoId: editor ? estado.pedidoId : null,
         rascunho: editor ? estado.rascunho : [],
+        nomeCliente: editor ? estado.nomeCliente : "",
       }),
     );
   } catch {
@@ -152,7 +153,8 @@ async function iniciarSessao(sessao, anterior) {
 
   const tela = anterior?.tela;
   if (tela === "editor") {
-    await abrirEditor(anterior.pedidoId, Array.isArray(anterior.rascunho) ? anterior.rascunho : null);
+    if (anterior.pedidoId) await navegar("pedidos");
+    await abrirEditor(anterior.pedidoId, Array.isArray(anterior.rascunho) ? anterior.rascunho : null, anterior.nomeCliente);
   } else if (tela === "pedidos" || (administrador() && Object.hasOwn(recursos, tela))) {
     await navegar(tela);
   } else if (administrador()) {
@@ -188,6 +190,7 @@ function sair() {
   obter("aviso").hidden = true;
   obter("rodape-comanda").hidden = true;
   obter("erro-login").textContent = "";
+  fecharEditorPedido();
   obter("aplicacao").hidden = true;
   obter("login").hidden = false;
   if (obter("confirmacao").open) obter("confirmacao").close("cancelar");
@@ -235,7 +238,9 @@ obter("comanda-mobile").addEventListener("close", () => {
 });
 function marcarMenu(aberto) {
   const visivel = aberto && administrador() && matchMedia("(max-width: 1150px)").matches;
-  obter("navegacao").classList.toggle("open", visivel);
+  const menu = obter("navegacao");
+  menu.classList.toggle("open", visivel);
+  menu.inert = !visivel && matchMedia("(max-width: 1150px)").matches;
   obter("fundo-menu").hidden = !visivel;
   obter("menu").setAttribute("aria-expanded", String(visivel));
   obter("menu").setAttribute("aria-label", visivel ? "Fechar menu" : "Abrir menu");
@@ -306,8 +311,8 @@ function criarNavegacao() {
   function criar([tela, titulo, icone]) {
     const item = botao(titulo, () => {
       if (tela === "editor") {
-        if (estado.tela === "editor") marcarTela("editor");
-        else abrirEditor();
+        if (estado.tela === "editor" && !estado.pedidoId) marcarTela("editor");
+        else navegar("editor");
       } else navegar(tela);
     });
     item.dataset.tela = tela;
@@ -341,17 +346,20 @@ function confirmarAcao(titulo, mensagem, confirmar, cancelar = "Cancelar") {
 
 async function navegar(tela) {
   if (salvandoPedido || (tela === "gestao" && !administrador())) return;
-  if (estado.tela === "editor" && estado.rascunho.length) {
+  if (estado.tela === "editor" && (estado.rascunho.length || estado.nomeCliente.trim())) {
     const sessao = estado.sessao;
     const revisao = revisaoTela;
     const aceitou = await confirmarAcao(
-      "Descartar pedido?",
-      "Você tem um pedido em montagem. Se sair desta tela, os itens que ainda não foram salvos serão perdidos.",
-      "Descartar pedido",
-      "Continuar pedido"
+      estado.pedidoId ? "Sair da edição?" : "Descartar pedido?",
+      estado.pedidoId ? "O pedido registrado será mantido. Alterações não salvas serão descartadas." : "Os itens que ainda não foram salvos serão perdidos.",
+      estado.pedidoId ? "Sair da edição" : "Descartar pedido",
+      estado.pedidoId ? "Continuar editando" : "Continuar pedido"
     );
     if (!aceitou || estado.sessao !== sessao || revisaoTela !== revisao || salvandoPedido) return;
   }
+  fecharEditorPedido();
+  if (tela === "editor") return abrirEditor();
+
   estado.tela = tela;
   estado.rascunho = [];
   guardarSessao();
@@ -365,50 +373,216 @@ async function navegar(tela) {
 
 function marcarTela(tela) {
   marcarMenu(false);
+  const destino = tela === "editor" && estado.pedidoId ? "pedidos" : tela;
   document.querySelectorAll("[data-tela]").forEach(item => {
-    const atual = item.dataset.tela === tela;
+    const atual = item.dataset.tela === destino;
     item.classList.toggle("selected", atual);
     if (atual) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
   });
   obter("rodape-comanda").hidden = tela !== "editor" || !obter("resumo-pedido");
-  conteudo.scrollTop = 0;
-  obter("local-atual").textContent = { gestao: "Gestão", pedidos: "Pedidos", editor: "Novo pedido" }[tela] || recursos[tela].titulo;
+  obter("area-rolavel").scrollTop = 0;
+  obter("local-atual").textContent = { gestao: "Gestão", pedidos: "Pedidos", editor: estado.pedidoId ? "Editar pedido #" + estado.pedidoId : "Novo pedido" }[tela] || recursos[tela].titulo;
 }
 
-async function mostrarGestao() {
-  const hoje = new Date();
-  const data = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short" }).format(hoje);
-  tituloPagina("Resumo do dia", "Visão do caixa · " + data, acaoVisual("Atualizar", mostrarGestao, "atualizar"), "Gestão");
+function dataLocalISO(data) {
+  const mes = String(data.getMonth() + 1).padStart(2, "0");
+  const dia = String(data.getDate()).padStart(2, "0");
+  return data.getFullYear() + "-" + mes + "-" + dia;
+}
+
+function produtosMaisVendidos(pedidos) {
+  const produtos = new Map();
+  for (const pedido of pedidos) {
+    for (const item of pedido.itens) {
+      const produto = produtos.get(item.produtoId) ?? { nome: item.produtoNome, quantidade: 0 };
+      produto.quantidade += item.quantidade;
+      produtos.set(item.produtoId, produto);
+    }
+  }
+  return [...produtos.values()]
+    .sort((a, b) => b.quantidade - a.quantidade || a.nome.localeCompare(b.nome, "pt-BR"))
+    .slice(0, 3);
+}
+
+function imprimirRelatorioDiario(data, pedidos, total) {
+  const relatorio = obter("relatorio-diario");
+  const cabecalho = elemento("header");
+  const marca = elemento("p", "AK Lanches", "relatorio-marca");
+  const titulo = elemento("h1", "Relatório diário de pedidos");
+  const periodo = elemento("p", data.split("-").reverse().join("/"));
+  cabecalho.append(marca, titulo, periodo);
+
+  const indicadores = elemento("dl", null, "relatorio-indicadores");
+  for (const [rotulo, valor] of [
+    ["Total vendido", moeda(total / 100)],
+    ["Pedidos registrados", pedidos.length],
+    ["Ticket médio", moeda(pedidos.length ? total / 100 / pedidos.length : 0)],
+  ]) {
+    const indicador = elemento("div");
+    indicador.append(elemento("dt", rotulo), elemento("dd", valor));
+    indicadores.append(indicador);
+  }
+
+  const registros = elemento("section");
+  registros.append(elemento("h2", "Comandas do dia"));
+  if (pedidos.length) {
+    const { area, corpo } = criarTabela([
+      { texto: "Comanda" }, { texto: "Cliente" }, { texto: "Data e horário" }, { texto: "Total" },
+    ]);
+    for (const pedido of pedidos) {
+      const linha = elemento("tr");
+      for (const valor of ["#" + pedido.id, pedido.nomeCliente || "—", formatarData(pedido.dataPedido), moeda(pedido.valorTotal)])
+        linha.append(elemento("td", valor));
+      corpo.append(linha);
+    }
+    registros.append(area);
+  } else {
+    registros.append(elemento("p", "Nenhum pedido registrado nesta data."));
+  }
+
+  const ranking = elemento("section", null, "relatorio-ranking");
+  ranking.append(elemento("h2", "Produtos mais vendidos"));
+  const produtos = produtosMaisVendidos(pedidos);
+  if (produtos.length) {
+    const lista = elemento("ol");
+    for (const produto of produtos) {
+      const linha = elemento("li");
+      const rotulo = elemento("div", null, "relatorio-ranking-rotulo");
+      const unidades = produto.quantidade === 1 ? "1 unidade" : produto.quantidade + " unidades";
+      rotulo.append(elemento("span", produto.nome), elemento("strong", unidades));
+      const barra = elemento("div", null, "relatorio-ranking-barra");
+      barra.setAttribute("aria-hidden", "true");
+      barra.style.inlineSize = (100 * produto.quantidade / produtos[0].quantidade) + "%";
+      linha.append(rotulo, barra);
+      lista.append(linha);
+    }
+    ranking.append(lista);
+  } else {
+    ranking.append(elemento("p", "Nenhum produto vendido nesta data."));
+  }
+  relatorio.replaceChildren(cabecalho, indicadores, ranking, registros);
+  window.print();
+}
+
+function criarSeletorData(dataInicial, aoSelecionar) {
+  const dialogo = elemento("dialog", null, "calendario-gestao");
+  dialogo.setAttribute("aria-label", "Escolher data do resumo");
+  const rotulo = elemento("span", "", "data-selecionada");
+  const abrir = botao("", () => {
+    mes = new Date(dataSelecionada + "T12:00:00");
+    desenharMes();
+    dialogo.showModal();
+  }, "seletor-data");
+  abrir.append(iconeBalcao("calendario"), rotulo);
+  abrir.setAttribute("aria-haspopup", "dialog");
+  const fechar = botaoComIcone("fechar", "Fechar calendário", () => dialogo.close());
+  const titulo = elemento("h2", "Data do resumo");
+  const topo = elemento("div", null, "detalhe-titulo");
+  topo.append(titulo, fechar);
+  const mesAno = elemento("strong");
+  mesAno.setAttribute("aria-live", "polite");
+  let dataSelecionada = dataInicial;
+  let mes = new Date(dataInicial + "T12:00:00");
+  const moverMes = passo => {
+    mes = new Date(mes.getFullYear(), mes.getMonth() + passo, 1);
+    desenharMes();
+  };
+  const navegacao = elemento("div", null, "calendario-mes");
+  navegacao.append(
+    botaoComIcone("setaEsquerda", "Mês anterior", () => moverMes(-1)),
+    mesAno,
+    botaoComIcone("seta", "Próximo mês", () => moverMes(1)),
+  );
+  const dias = elemento("div", null, "calendario-dias");
+  const hoje = botao("Hoje", () => selecionar(dataLocalISO(new Date())), "ghost");
+  dialogo.append(topo, navegacao, dias, hoje);
+
+  function atualizarRotulo() {
+    rotulo.textContent = dataSelecionada.split("-").reverse().join("/");
+    abrir.setAttribute("aria-label", "Data do resumo: " + rotulo.textContent);
+  }
+
+  function selecionar(data) {
+    dataSelecionada = data;
+    atualizarRotulo();
+    dialogo.close();
+    aoSelecionar(data);
+  }
+
+  function desenharMes() {
+    mesAno.textContent = mes.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+    dias.replaceChildren();
+    for (const dia of ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"])
+      dias.append(elemento("span", dia));
+    const ano = mes.getFullYear();
+    const indiceMes = mes.getMonth();
+    const inicio = new Date(ano, indiceMes, 1).getDay();
+    const ultimoDia = new Date(ano, indiceMes + 1, 0).getDate();
+    for (let dia = 1; dia <= ultimoDia; dia++) {
+      const data = dataLocalISO(new Date(ano, indiceMes, dia));
+      const controle = botao(String(dia), () => selecionar(data), "calendario-dia");
+      if (dia === 1) controle.style.gridColumnStart = inicio + 1;
+      controle.setAttribute("aria-label", data.split("-").reverse().join("/"));
+      controle.setAttribute("aria-pressed", String(data === dataSelecionada));
+      dias.append(controle);
+    }
+  }
+
+  atualizarRotulo();
+  return { abrir, dialogo };
+}
+
+async function mostrarGestao(dataInicial = dataLocalISO(new Date())) {
+  let dataSelecionada = dataInicial;
+  const atualizar = () => mostrarGestao(dataSelecionada);
+  tituloPagina("Resumo do dia", "Visão do caixa", acaoVisual("Atualizar", atualizar, "atualizar", "botao-atualizar"), "Gestão");
+  const controles = elemento("section", null, "panel periodo-gestao");
+  const relatorio = elemento("button", "Gerar PDF", "principal");
+  relatorio.type = "button";
+  relatorio.disabled = true;
+  controles.append(relatorio);
   const regiao = elemento("div");
   regiao.append(elemento("p", "Carregando resumo…", "muted"));
-  conteudo.append(regiao);
+  conteudo.append(controles, regiao);
   try {
     const pedidos = await api("pedidos");
     if (!regiao.isConnected || !administrador()) return;
-    const pedidosDoDia = pedidos.filter(pedido => new Date(pedido.dataPedido).toDateString() === hoje.toDateString())
-      .sort((a, b) => new Date(b.dataPedido) - new Date(a.dataPedido) || b.id - a.id);
-    const total = pedidosDoDia.reduce((soma, pedido) => soma + centavos(pedido.valorTotal), 0);
-    const quantidade = pedidosDoDia.length;
-    const indicadores = elemento("div", null, "metrics");
-    for (const [tipo, rotulo, valor] of [
-      ["carteira", "Total vendido", moeda(total / 100)],
-      ["pedidos", "Pedidos registrados", quantidade],
-      ["grafico", "Ticket médio", moeda(quantidade ? total / 100 / quantidade : 0)]
-    ]) {
-      const painel = elemento("article", null, "panel metric");
-      const figura = elemento("div", null, "row between");
-      figura.append(iconeMetrica(tipo));
-      painel.append(figura, elemento("p", rotulo, "muted"), elemento("span", valor, "value amount"));
-      indicadores.append(painel);
+    let pedidosDoDia = [];
+    let total = 0;
+    function renderizarResumo(data) {
+      dataSelecionada = data;
+      pedidosDoDia = pedidos.filter(pedido => dataLocalISO(new Date(pedido.dataPedido)) === data)
+        .sort((a, b) => new Date(b.dataPedido) - new Date(a.dataPedido) || b.id - a.id);
+      total = pedidosDoDia.reduce((soma, pedido) => soma + centavos(pedido.valorTotal), 0);
+      const quantidade = pedidosDoDia.length;
+      const indicadores = elemento("div", null, "metrics");
+      for (const [tipo, rotulo, valor] of [
+        ["carteira", "Total vendido", moeda(total / 100)],
+        ["pedidos", "Pedidos registrados", quantidade],
+        ["grafico", "Ticket médio", moeda(quantidade ? total / 100 / quantidade : 0)],
+      ]) {
+        const painel = elemento("article", null, "panel metric");
+        const figura = elemento("div", null, "row between");
+        figura.append(iconeMetrica(tipo));
+        painel.append(figura, elemento("p", rotulo, "muted"), elemento("span", valor, "value amount"));
+        indicadores.append(painel);
+      }
+      const recentes = elemento("section", null, "panel");
+      recentes.append(
+        cabecalhoPainel("Pedidos recentes", "Últimas comandas do dia selecionado", acaoVisual("Ver todos", () => navegar("pedidos"), "seta")),
+        tabelaPedidos(pedidosDoDia.slice(0, 5), true),
+      );
+      regiao.replaceChildren(indicadores, recentes);
     }
-    const grade = elemento("div", null, "overview-grid");
-    const recentes = elemento("section", null, "panel");
-    recentes.append(cabecalhoPainel("Pedidos recentes", "Últimas comandas do dia", acaoVisual("Ver todos", () => navegar("pedidos"), "seta")), tabelaPedidos(pedidosDoDia.slice(0, 5), true));
-    grade.append(recentes);
-    regiao.replaceChildren(indicadores, grade);
+    const seletor = criarSeletorData(dataSelecionada, renderizarResumo);
+    controles.prepend(seletor.abrir);
+    controles.append(seletor.dialogo);
+    relatorio.addEventListener("click", () => imprimirRelatorioDiario(dataSelecionada, pedidosDoDia, total));
+    relatorio.disabled = false;
+    renderizarResumo(dataSelecionada);
   } catch (erro) {
-    if (regiao.isConnected && administrador()) mostrarFalha(regiao, erro, mostrarGestao);
+    if (regiao.isConnected && administrador()) mostrarFalha(regiao, erro, atualizar);
   }
 }
 
@@ -431,6 +605,17 @@ function acaoVisual(rotulo, acao, tipo, classe = "ghost") {
   const figura = iconeBalcao(tipo);
   if (figura) controle.prepend(figura);
   return controle;
+}
+
+function cabecalhoLista(atualizar) {
+  const cabecalho = elemento("header", null, "panel-title lista-topo");
+  const contagem = elemento("p", null, "lista-contagem");
+  contagem.setAttribute("aria-live", "polite");
+  cabecalho.append(
+    contagem,
+    acaoVisual("Atualizar", atualizar, "atualizar", "botao-atualizar"),
+  );
+  return { cabecalho, contagem };
 }
 
 function cabecalhoPainel(titulo, descricao, acao) {
@@ -473,21 +658,30 @@ function celulaTabela(texto, rotulo, classe = "") {
 
 function tabelaPedidos(pedidos, recentes = false) {
   if (!pedidos.length) return estadoVazio("pedidos", "Nenhum pedido registrado", "Abra uma comanda para começar.");
-  const { area, corpo } = criarTabela([{ texto: "Comanda" }, { texto: "Data" }, { texto: "Total" }, { texto: "Ações" }]);
+  const colunas = [{ texto: "Comanda" }, { texto: "Data" }, { texto: "Total", numero: true }];
+  if (!recentes) colunas.push({ texto: "Ações", acoes: true });
+  colunas.push({ texto: "Detalhes", classe: "comanda-detalhes" });
+  const { area, corpo } = criarTabela(colunas);
   area.querySelector("table").classList.add("orders-table");
+  if (!recentes) area.querySelector("table").classList.add("orders-table-com-acoes");
   for (const pedido of pedidos) {
     const linha = elemento("tr");
-    const valor = celulaTabela(null, "Total", "amount");
+    const valor = celulaTabela(null, "Total", "amount numero");
     valor.append(elemento("b", moeda(pedido.valorTotal)));
-    const acoes = celulaTabela(null, "Ações");
-    const grupo = elemento("div", null, "actions");
-    grupo.append(botao("Ver comanda", () => mostrarDetalhes(pedido.id), "ghost"));
+    const nomeComanda = "#" + pedido.id + (pedido.nomeCliente ? " - " + pedido.nomeCliente : "");
+    const comanda = celulaTabela(nomeComanda, "Comanda", "id");
+    linha.append(comanda, celulaTabela(formatarData(pedido.dataPedido), "Data"), valor);
     if (!recentes) {
+      const acoes = celulaTabela(null, "Ações", "coluna-acoes");
+      const grupo = elemento("div", null, "actions");
       grupo.append(botaoComIcone("editar", "Editar pedido #" + pedido.id, () => abrirEditor(pedido.id)));
       if (administrador()) grupo.append(botaoComIcone("remover", "Excluir pedido #" + pedido.id, () => excluirPedido(pedido.id), "perigo"));
+      acoes.append(grupo);
+      linha.append(acoes);
     }
-    acoes.append(grupo);
-    linha.append(celulaTabela("#" + pedido.id, "Comanda", "id"), celulaTabela(formatarData(pedido.dataPedido), "Data"), valor, acoes);
+    const detalhes = celulaTabela(null, "Detalhes", "comanda-detalhes");
+    detalhes.append(botao("Ver comanda", () => mostrarDetalhes(pedido.id), "ghost"));
+    linha.append(detalhes);
     corpo.append(linha);
   }
   return area;
@@ -510,7 +704,7 @@ function criarTabela(cabecalhos) {
   const tabela = elemento("table", null, "data-table");
   const linha = elemento("tr");
   for (const cabecalho of cabecalhos) {
-    const classe = cabecalho.acoes ? "coluna-acoes" : cabecalho.numero ? "numero" : "";
+    const classe = cabecalho.acoes ? "coluna-acoes" : cabecalho.numero ? "numero" : cabecalho.classe || "";
     const celula = elemento("th", cabecalho.texto, classe);
     celula.scope = "col";
     linha.append(celula);
@@ -523,8 +717,8 @@ function criarTabela(cabecalhos) {
   return { area, corpo };
 }
 
-async function mostrarPedidos() {
-  tituloPagina("Pedidos", "Comandas registradas no balcão.", acaoVisual("Novo pedido", () => abrirEditor(), "adicionais", "principal"));
+async function mostrarPedidos(buscaInicial = "", ordemInicial = "recentes") {
+  tituloPagina("Pedidos", "Pedidos do balcão.", acaoVisual("Novo pedido", () => abrirEditor(), "adicionais", "principal"));
   const regiao = elemento("section");
   regiao.setAttribute("aria-label", "Pedidos registrados");
   regiao.append(elemento("p", "Carregando pedidos…", "muted"));
@@ -535,10 +729,56 @@ async function mostrarPedidos() {
     estado.pedidos = pedidos;
     const grade = elemento("div", null, "orders-layout");
     const lista = elemento("section", null, "panel");
-    lista.append(cabecalhoPainel(pedidos.length + (pedidos.length === 1 ? " pedido" : " pedidos"), "Histórico de comandas", acaoVisual("Atualizar", mostrarPedidos, "atualizar")), tabelaPedidos([...pedidos].sort((a,b) => b.id-a.id)));
+    const busca = campoBusca("Buscar por nome ou número", buscaInicial);
+    const filtros = elemento("div", null, "filtros-pedidos");
+    const ordem = elemento("select");
+    const rotuloOrdem = elemento("label", "Ordenar por");
+    ordem.id = "ordenar-pedidos";
+    rotuloOrdem.htmlFor = ordem.id;
+    const ordenarPorData = (a, b) => Date.parse(b.dataPedido) - Date.parse(a.dataPedido) || b.id - a.id;
+    const ordenacoes = {
+      recentes: ["Mais recentes", ordenarPorData],
+      antigos: ["Mais antigos", (a, b) => ordenarPorData(b, a)],
+      maior: ["Maior valor", (a, b) => centavos(b.valorTotal) - centavos(a.valorTotal) || ordenarPorData(a, b)],
+      menor: ["Menor valor", (a, b) => centavos(a.valorTotal) - centavos(b.valorTotal) || ordenarPorData(a, b)],
+    };
+    for (const [valor, [texto]] of Object.entries(ordenacoes)) {
+      const opcao = elemento("option", texto);
+      opcao.value = valor;
+      ordem.append(opcao);
+    }
+    ordem.value = ordemInicial;
+    const campoOrdem = elemento("div", null, "ordem-pedidos");
+    campoOrdem.append(rotuloOrdem, ordem);
+    filtros.append(busca.grupo, campoOrdem);
+    const { cabecalho, contagem } = cabecalhoLista(() => mostrarPedidos(busca.input.value, ordem.value));
+    const resultados = elemento("div");
+    lista.append(cabecalho, filtros, resultados);
+
     const resumo = elemento("aside", null, "panel total-card");
-    const total = pedidos.reduce((soma,pedido) => soma + centavos(pedido.valorTotal),0);
-    resumo.append(iconeMetrica("carteira"), elemento("p","Total registrado","muted"), elemento("div",moeda(total / 100),"amount"), elemento("p","Soma dos pedidos da lista","muted"));
+    const valorTotal = elemento("div", null, "amount");
+    const tituloTotal = elemento("p", "Total registrado", "muted");
+    resumo.append(iconeMetrica("carteira"), tituloTotal, valorTotal, elemento("p", "Soma dos pedidos da lista", "muted"));
+
+    function renderizarPedidos() {
+      const termo = normalizarBusca(busca.input.value.trim());
+      const numero = /^#?\d+$/.test(termo) ? termo.replace(/^#/, "") : null;
+      const filtrados = pedidos.filter(pedido =>
+        !termo || normalizarBusca(pedido.nomeCliente ?? "").includes(termo) ||
+        (numero !== null && String(pedido.id).startsWith(numero))
+      );
+      filtrados.sort(ordenacoes[ordem.value][1]);
+      const quantidade = filtrados.length;
+      contagem.textContent = quantidade + (quantidade === 1 ? " pedido" : " pedidos");
+      tituloTotal.textContent = termo ? "Total da busca" : "Total registrado";
+      valorTotal.textContent = moeda(filtrados.reduce((soma, pedido) => soma + centavos(pedido.valorTotal), 0) / 100);
+      resultados.replaceChildren(termo && !quantidade
+        ? estadoVazio("buscar", "Nenhum pedido encontrado", "Confira o nome ou o número da comanda.")
+        : tabelaPedidos(filtrados));
+    }
+    busca.input.addEventListener("input", renderizarPedidos);
+    ordem.addEventListener("change", renderizarPedidos);
+    renderizarPedidos();
     grade.append(lista,resumo);
     regiao.replaceChildren(grade);
   } catch (erro) {
@@ -577,8 +817,9 @@ async function mostrarDetalhes(id) {
       elemento("h2", `Comanda #${pedido.id}`),
       botaoComIcone("fechar", "Fechar comanda", () => dialogo.close(), "fechar-dialogo"),
     );
+    corpo.append(topo);
+    if (pedido.nomeCliente) corpo.append(elemento("p", "Cliente: " + pedido.nomeCliente, "nome-cliente-lista"));
     corpo.append(
-      topo,
       elemento("p", formatarData(pedido.dataPedido), "secundario"),
       elemento("p", "Valores registrados na data do pedido.", "nota"),
     );
@@ -615,7 +856,7 @@ async function mostrarDetalhes(id) {
 }
 
 function linhaTotal(rotulo,valor,classe="") {
-  const linha=elemento("div",null,"row between linha-total "+classe);
+  const linha = elemento("div",null,"row between linha-total "+classe);
   linha.append(elemento("span",rotulo),elemento("b",moeda(valor),"amount"));return linha;
 }
 
@@ -666,20 +907,43 @@ function categoriaProduto(produtoId) {
     .toLocaleLowerCase("pt-BR");
 }
 
-async function abrirEditor(id = null, rascunhoSalvo = null) {
+function fecharEditorPedido() {
+  const dialogo = obter("editar-pedido-dialogo");
+  if (dialogo.open) dialogo.close();
+  obter("editar-pedido-conteudo").replaceChildren();
+}
+
+function destinoEditor() {
+  return estado.pedidoId ? obter("editar-pedido-conteudo") : conteudo;
+}
+
+obter("editar-pedido-dialogo").addEventListener("cancel", evento => {
+  evento.preventDefault();
+  navegar("pedidos");
+});
+obter("fechar-edicao-pedido").addEventListener("click", () => navegar("pedidos"));
+
+async function abrirEditor(id = null, rascunhoSalvo = null, nomeClienteSalvo = null) {
   if (salvandoPedido) return;
   estado.filtroCardapio = null;
   estado.buscaCardapio = "";
- 
+
+  estado.pedidoId = id;
   marcarTela("editor");
   const revisaoEditor = ++revisaoTela;
-  tituloPagina(id ? `Editar pedido #${id}` : "Novo pedido", "Monte a comanda antes de registrar.");
+  if (id) {
+    obter("titulo-editar-pedido").textContent = "Editar pedido #" + id;
+    const dialogo = obter("editar-pedido-dialogo");
+    if (!dialogo.open) dialogo.showModal();
+  } else {
+    tituloPagina("Novo pedido", "Monte a comanda antes de registrar.");
+  }
   const regiao = elemento("div");
   regiao.append(elemento("p", "Carregando cardápio…", "carregando"));
-  conteudo.append(regiao);
+  destinoEditor().append(regiao);
   estado.tela = "editor";
-  estado.pedidoId = id;
   estado.rascunho = rascunhoSalvo ?? [];
+  estado.nomeCliente = nomeClienteSalvo ?? "";
   if (!id || rascunhoSalvo) guardarSessao();
   try {
     await carregarCatalogos();
@@ -692,6 +956,7 @@ async function abrirEditor(id = null, rascunhoSalvo = null) {
       categoriasComProdutos.find((categoria) => categoria.nome.trim().toLowerCase() === "lanche") || categoriasComProdutos[0];
     estado.filtroCardapio = primeiraCategoria?.id ?? null;
     estado.pedidoId = id;
+    estado.nomeCliente = nomeClienteSalvo ?? pedido?.nomeCliente ?? "";
     estado.rascunho =
       rascunhoSalvo ??
       (pedido
@@ -704,17 +969,20 @@ async function abrirEditor(id = null, rascunhoSalvo = null) {
         : []);
     desenharEditor();
   } catch (erro) {
-    if (revisaoEditor === revisaoTela && estado.sessao) mostrarFalha(regiao, erro, () => abrirEditor(id, rascunhoSalvo));
+    if (revisaoEditor === revisaoTela && estado.sessao) mostrarFalha(regiao, erro, () => abrirEditor(id, rascunhoSalvo, nomeClienteSalvo));
   }
 }
 
 function iconeBalcao(tipo) {
   const desenhos = {
+    cliente: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM5 21v-2a7 7 0 0 1 14 0v2",
+    calendario: "M4 6h16v15H4zM8 3v6m8-6v6M4 11h16",
     buscar: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Zm-1 5 5 5",
     carteira: "M3 5h18v15H3zM3 8h18M16 12h5M17 16h1",
     grafico: "M4 20h16M6 17V9M12 17V4M18 17v-5",
     voltar: "m14 5-7 7 7 7M7 12h14",
     seta: "m9 6 6 6-6 6",
+    setaEsquerda: "m15 6-6 6 6 6",
     confirmar: "m5 12 5 5L19 7",
     gestao: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
     novoPedido: "M3 5h2l2.4 12h11l2.6-8H6M9 20h.01M18 20h.01",
@@ -765,7 +1033,7 @@ function desenharCardapioPedido() {
   painel.setAttribute("aria-label","Cardápio");
   const cabecalho = elemento("div",null,"menu-header");
   const busca = campoBusca("Buscar produto",estado.buscaCardapio || "");
-  cabecalho.append(elemento("h2","Cardápio"),busca.grupo);
+  cabecalho.append(elemento("h2","Cardápio"));
   const filtros = elemento("div",null,"tabs");
   filtros.setAttribute("role","group");
   filtros.setAttribute("aria-label","Categorias do cardápio");
@@ -773,29 +1041,24 @@ function desenharCardapioPedido() {
   const categorias = estado.catalogo.categorias.filter(categoria=>ids.has(categoria.id));
   for (const categoria of categorias) {
     const tipo = categoria.nome.trim().toLowerCase();
-    const filtro = acaoVisual(categoria.nome,()=>{
-      estado.filtroCardapio=categoria.id;
-      estado.buscaCardapio="";
-      desenharEditor();
-      conteudo.querySelector(".tabs [aria-pressed=true]")?.focus({preventScroll:true});
-    },tipo,"");
+    const filtro = acaoVisual(categoria.nome, () => trocarCategoria(categoria, ".tabs [aria-pressed=true]"), tipo, "");
     const atual = estado.filtroCardapio===categoria.id;
     filtro.classList.toggle("active",atual);
     filtro.setAttribute("aria-pressed",String(atual));
     filtros.append(filtro);
   }
-  const grade=elemento("div",null,"product-grid");
+  const grade = elemento("div",null,"product-grid");
   const vazio=estadoVazio("buscar","Nenhum produto encontrado");
   const produtos=estado.catalogo.produtos.filter(produto=>estado.filtroCardapio==null||produto.categoriaId===estado.filtroCardapio);
-  for(const produto of produtos){
+  for (const produto of produtos){
     const categoria=categoriaProduto(produto.id);
-    const adicionar=botao("",()=>escolherOpcoesProduto(produto,categoria),"product escolha-catalogo");
+    const adicionar = botao("",()=>escolherOpcoesProduto(produto,categoria),"product escolha-catalogo");
     adicionar.dataset.produtoId=produto.id;
     adicionar.dataset.busca=normalizarBusca(produto.nome+" "+produto.codigo);
-    const imagem=elemento("div",null,"product-visual");
+    const imagem = elemento("div",null,"product-visual");
     imagem.append(fotoCatalogo(produto,fotosProdutos));
-    const dados=elemento("div",null,"product-info");
-    const preco=elemento("div",null,"row between");
+    const dados = elemento("div",null,"product-info");
+    const preco = elemento("div",null,"row between");
     preco.append(elemento("strong",moeda(produto.preco),"amount"),elemento("span","+","add-mark"));
     dados.append(elemento("h3",produto.nome),preco);
     adicionar.append(imagem,dados);
@@ -803,12 +1066,38 @@ function desenharCardapioPedido() {
     adicionar.setAttribute("aria-haspopup","dialog");
     grade.append(adicionar);
   }
-  painel.append(cabecalho,filtros,grade,vazio);
+  function trocarCategoria(categoria, seletorFoco) {
+    estado.filtroCardapio = categoria.id;
+    estado.buscaCardapio = "";
+    desenharEditor();
+    destinoEditor().querySelector(seletorFoco)?.focus({ preventScroll: true });
+  }
+
+  const resultados = elemento("div", null, "resultados-cardapio");
+  resultados.append(grade, vazio);
+  const controles = elemento("div", null, "controles-cardapio");
+  controles.append(busca.grupo, filtros);
+  cabecalho.append(controles);
+  painel.append(cabecalho);
+  if (categorias.length > 1) {
+    const faixa = elemento("div", null, "navegacao-cardapio");
+    const indice = Math.max(0, categorias.findIndex(categoria => categoria.id === estado.filtroCardapio));
+    for (const [passo, icone, posicao] of [[-1, "setaEsquerda", "anterior"], [1, "seta", "seguinte"]]) {
+      const categoria = categorias[(indice + passo + categorias.length) % categorias.length];
+      const classe = "categoria-" + posicao;
+      const seta = botaoComIcone(icone, "Mostrar " + categoria.nome + " (" + posicao + ")", () => trocarCategoria(categoria, "." + classe), "seta-cardapio " + classe);
+      faixa.append(seta);
+    }
+    faixa.insertBefore(resultados, faixa.lastChild);
+    painel.append(faixa);
+  } else {
+    painel.append(resultados);
+  }
   function filtrar(){
     estado.buscaCardapio=busca.input.value;
     const termo=normalizarBusca(estado.buscaCardapio);
     let visiveis=0;
-    for(const produto of grade.children){produto.hidden=!produto.dataset.busca.includes(termo);if(!produto.hidden)visiveis++;}
+    for (const produto of grade.children){produto.hidden=!produto.dataset.busca.includes(termo);if(!produto.hidden)visiveis++;}
     vazio.hidden=visiveis>0;
   }
   busca.input.addEventListener("input",filtrar);
@@ -822,8 +1111,22 @@ function incluirProdutoNaComanda(produto, quantidade, tamanhoBebidaId, adicionai
   if (linhaVazia >= 0) estado.rascunho[linhaVazia] = item;
   else estado.rascunho.push(item);
   desenharEditor();
-  conteudo.querySelector(`[data-produto-id="${produto.id}"]`)?.focus({ preventScroll: true });
+  destinoEditor().querySelector(`[data-produto-id="${produto.id}"]`)?.focus({ preventScroll: true });
   obter("estado-comanda").textContent = produto.nome + " adicionado à comanda.";
+}
+
+const limitePorCategoria = 10;
+const limitePorAdicional = 3;
+const categoriasComLimite = { lanche: "lanches", bebida: "bebidas" };
+
+function quantidadeCategoria(categoria, excluir = null) {
+  return estado.rascunho.reduce((total, item) =>
+    total + (item !== excluir && categoriaProduto(item.produtoId) === categoria ? item.quantidade : 0), 0);
+}
+
+function quantidadeAdicional(id, excluir = null) {
+  return estado.rascunho.reduce((total, item) =>
+    total + (item !== excluir ? item.adicionais.find(adicional => adicional.adicionalId === id)?.quantidade ?? 0 : 0), 0);
 }
 
 function criarControleQuantidade(rotulo, inicial, minimo, maximo) {
@@ -843,8 +1146,15 @@ function criarControleQuantidade(rotulo, inicial, minimo, maximo) {
   aumentar.setAttribute("aria-label", "Aumentar " + rotulo.toLowerCase());
   function alterar(passo) {
     const atual = Number.isInteger(input.valueAsNumber) ? input.valueAsNumber : minimo;
-    input.value = Math.min(maximo, Math.max(minimo, atual + passo));
+    input.value = passo < 0 ? Math.max(minimo, atual - 1) : Math.min(maximo, atual + 1);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
   }
+  function atualizarAcoes() {
+    diminuir.disabled = input.valueAsNumber <= minimo;
+    aumentar.disabled = input.valueAsNumber >= maximo;
+  }
+  input.addEventListener("input", atualizarAcoes);
+  atualizarAcoes();
   grupo.append(diminuir, input, aumentar);
   return { grupo, input };
 }
@@ -870,10 +1180,22 @@ function escolherOpcoesProduto(produto, categoria, indice = null) {
   info.append(elemento("h2", produto.nome), elemento("p", moeda(produto.preco) + " · preço unitário", "muted"));
   destaque.append(visual, info);
   campos.append(destaque);
-  const quantidade = criarControleQuantidade("Quantidade de " + produto.nome, item?.quantidade ?? 1, 1, 1000);
+  const categoriaLimitada = Object.hasOwn(categoriasComLimite, categoria);
+  const maximo = categoriaLimitada ? Math.max(0, limitePorCategoria - quantidadeCategoria(categoria, item)) : 1000;
+  if (!item && maximo === 0) return;
+  const quantidade = criarControleQuantidade("Quantidade de " + produto.nome, item?.quantidade ?? 1, 1, maximo);
+  const avisoQuantidade = elemento("p", "", "aviso-limite");
+  avisoQuantidade.setAttribute("role", "status");
+  function atualizarAvisoQuantidade() {
+    avisoQuantidade.textContent = categoriaLimitada && quantidade.input.valueAsNumber >= maximo
+      ? "Limite de " + limitePorCategoria + " " + categoriasComLimite[categoria] + " por comanda."
+      : "";
+  }
+  quantidade.input.addEventListener("input", atualizarAvisoQuantidade);
+  atualizarAvisoQuantidade();
   const linhaQuantidade = elemento("div", null, "opcao-produto quantidade-produto");
   linhaQuantidade.append(elemento("strong", "Quantidade"), quantidade.grupo);
-  campos.append(linhaQuantidade);
+  campos.append(linhaQuantidade, avisoQuantidade);
   const grupo = elemento("fieldset");
   const lanche = categoria === "lanche";
   grupo.append(elemento("legend", lanche ? "Adicionais (opcional)" : "Tamanho"));
@@ -885,7 +1207,7 @@ function escolherOpcoesProduto(produto, categoria, indice = null) {
       : [];
 
   if (lanche && opcoes.length) {
-    grupo.append(elemento("p", "Informe o total de cada adicional para os lanches desta linha.", "secundario"));
+    grupo.append(elemento("p", "Até 3 unidades de cada adicional por comanda.", "secundario"));
   }
 
   for (const opcao of opcoes) {
@@ -896,7 +1218,16 @@ function escolherOpcoesProduto(produto, categoria, indice = null) {
       const descricao = elemento("span", null, "descricao-adicional");
       descricao.append(elemento("strong", opcao.nome), elemento("small", "+" + moeda(opcao.preco) + " por unidade"));
       const quantidadeAtual = item?.adicionais.find((adicional) => adicional.adicionalId === opcao.id)?.quantidade ?? 0;
-      const controle = criarControleQuantidade("Quantidade de " + opcao.nome, quantidadeAtual, 0, 10000);
+      const maximoExtra = Math.max(0, limitePorAdicional - quantidadeAdicional(opcao.id, item));
+      const controle = criarControleQuantidade("Quantidade de " + opcao.nome, quantidadeAtual, 0, maximoExtra);
+      const avisoExtra = elemento("small", "", "aviso-limite");
+      avisoExtra.setAttribute("role", "status");
+      function atualizarAvisoExtra() {
+        avisoExtra.textContent = controle.input.valueAsNumber >= maximoExtra ? "Limite atingido" : "";
+      }
+      controle.input.addEventListener("input", atualizarAvisoExtra);
+      atualizarAvisoExtra();
+      descricao.append(avisoExtra);
       extras.push({ id: opcao.id, input: controle.input });
       escolha.append(descricao, controle.grupo);
     } else {
@@ -926,11 +1257,6 @@ function escolherOpcoesProduto(produto, categoria, indice = null) {
     const adicionais = extras
       .filter((extra) => extra.input.valueAsNumber > 0)
       .map((extra) => ({ adicionalId: extra.id, quantidade: extra.input.valueAsNumber }));
-    const totalAdicionais = adicionais.reduce((soma, adicional) => soma + adicional.quantidade, 0);
-    if (totalAdicionais > unidades * 10) {
-      erro.textContent = "O limite é de 10 adicionais por unidade de lanche.";
-      return;
-    }
     dialogo.close();
     const tamanho = Number(dados.get("tamanho")) || null;
     if (item) {
@@ -949,22 +1275,41 @@ function escolherOpcoesProduto(produto, categoria, indice = null) {
   dialogo.showModal();
 }
 
+function campoNomeCliente() {
+  const cliente = campo("Nome do cliente", "text", estado.nomeCliente);
+  cliente.grupo.className = "campo-cliente-pedido";
+  const rotulo = cliente.grupo.querySelector("label");
+  rotulo.append(elemento("span", "Opcional"));
+  const controle = elemento("div", null, "entrada-cliente-pedido");
+  controle.append(iconeBalcao("cliente"), cliente.input);
+  cliente.grupo.append(controle);
+  cliente.input.placeholder = "Ex.: Ana";
+  cliente.input.maxLength = 100;
+  cliente.input.addEventListener("input", () => {
+    estado.nomeCliente = cliente.input.value;
+    guardarSessao();
+  });
+  return cliente;
+}
+
 function desenharEditor() {
-  tituloPagina(estado.pedidoId ? "Editar pedido #"+estado.pedidoId : "Novo pedido","Selecione os produtos e monte a comanda.",acaoVisual("Voltar",()=>navegar("pedidos"),"voltar"));
-  const grade=elemento("div",null,"order-editor editor-balcao");
-  const formulario=elemento("form");
+  const destino = destinoEditor();
+  if (estado.pedidoId) destino.replaceChildren();
+  else tituloPagina("Novo pedido", "Monte a comanda.");
+  const grade = elemento("div",null,"order-editor editor-balcao");
+  const formulario = elemento("form");
   formulario.id="form-pedido";
-  if(estado.pedidoId)formulario.append(elemento("p","Ao salvar, os itens serão recalculados com os preços atuais. A data original será mantida.","nota"));
   formulario.append(desenharCardapioPedido());
-  const erro=elemento("p","","erro");erro.id="erro-pedido";erro.setAttribute("role","alert");
+  const erro = elemento("p","","erro");erro.id="erro-pedido";erro.setAttribute("role","alert");
   formulario.append(erro);formulario.addEventListener("submit",salvarPedido);
-  const resumo=elemento("div");resumo.id="resumo-pedido";
-  const painel=elemento("section",null,"panel comanda painel-comanda");painel.setAttribute("aria-label","Comanda e finalização");
-  const pagamento=elemento("div",null,"comanda-foot pagamento-comanda");pagamento.id="pagamento-comanda";
+  const resumo = elemento("div");resumo.id="resumo-pedido";
+  resumo.append(campoNomeCliente().grupo);
+  const painel = elemento("section",null,"panel comanda painel-comanda");painel.setAttribute("aria-label","Comanda e finalização");
+  const pagamento = elemento("div",null,"comanda-foot pagamento-comanda");pagamento.id="pagamento-comanda";
   painel.append(resumo,pagamento);
-  const estadoComanda=elemento("p","","somente-leitor");estadoComanda.id="estado-comanda";estadoComanda.setAttribute("role","status");
-  const area=elemento("div",null,"area-cardapio");area.append(formulario);
-  grade.append(area,painel,estadoComanda);conteudo.append(grade);atualizarEstimativa();
+  const estadoComanda = elemento("p","","somente-leitor");estadoComanda.id="estado-comanda";estadoComanda.setAttribute("role","status");
+  const area = elemento("div",null,"area-cardapio");area.append(formulario);
+  grade.append(area,painel,estadoComanda);destino.append(grade);atualizarEstimativa();
 }
 
 const fotosProdutos = {
@@ -1050,58 +1395,78 @@ function calcularEstimativa() {
 }
 
 function montarItensResumo(destino) {
-  const lista=elemento("div",null,"comanda-body");
+  const lista = elemento("div",null,"comanda-body");
   estado.rascunho.forEach((item,indice)=>{
     const produto=estado.catalogo.produtos.find(produto=>produto.id===Number(item.produtoId));
-    if(!produto)return;
-    const linha=elemento("div",null,"comanda-item item-resumo");
-    const cabecalho=elemento("div",null,"comanda-identidade");
+    if (!produto)return;
+    const linha = elemento("div",null,"comanda-item item-resumo");
+    const cabecalho = elemento("div",null,"comanda-identidade");
     const tamanho=estado.catalogo.tamanhosbebida.find(tamanho=>tamanho.id===item.tamanhoBebidaId);
-    const miniatura=elemento("div",null,"comanda-foto");
+    const miniatura = elemento("div",null,"comanda-foto");
     miniatura.append(fotoCatalogo(produto,fotosProdutos));
-    const descricao=elemento("div",null,"comanda-descricao");
+    const descricao = elemento("div",null,"comanda-descricao");
     descricao.append(elemento("strong",produto.nome));
-    if(tamanho) descricao.append(elemento("small",tamanho.descricao));
+    if (tamanho) descricao.append(elemento("small",tamanho.descricao));
     cabecalho.append(miniatura,descricao,elemento("strong",moeda(subtotalItem(item,produto)/100),"amount"));
     linha.append(cabecalho);
-    if(item.adicionais.length){
+    if (item.adicionais.length){
       const detalhes=item.adicionais.map(adicional=>(estado.catalogo.adicionais.find(opcao=>opcao.id===Number(adicional.adicionalId))?.nome||"Adicional indisponível")+" × "+adicional.quantidade);
       linha.append(elemento("p",detalhes.join(" · "),"detail"));
     }
-    const rodape=elemento("div",null,"row between comanda-controles");
-    const quantidade=elemento("div",null,"stepper quantidade-resumo");
+    const rodape = elemento("div",null,"row between comanda-controles");
+    const quantidade = elemento("div",null,"stepper quantidade-resumo");
     const indiceVisivel=lista.children.length;
+    const categoria = categoriaProduto(item.produtoId);
+    const atingiuLimite = Object.hasOwn(categoriasComLimite, categoria)
+      ? quantidadeCategoria(categoria) >= limitePorCategoria
+      : item.quantidade >= 1000;
     const alterar=(rotulo,passo,acao)=>{
-      const controle=botao(rotulo,()=>{
-        const nova=Math.min(1000,Math.max(1,(item.quantidade||0)+passo));
-        if(item.adicionais.reduce((s,a)=>s+a.quantidade,0)>nova*10){informar("Reduza os adicionais antes de diminuir a quantidade.");return;}
-        item.quantidade=nova;atualizarEstimativa();
+      const controle = botao(rotulo,()=>{
+        item.quantidade += passo;
+        atualizarEstimativa();
         const atual=destino.querySelectorAll(".item-resumo")[indiceVisivel];
         (atual?.querySelector('[data-passo="'+passo+'"]:not(:disabled)')||atual?.querySelector("button:not(:disabled)"))?.focus({preventScroll:true});
       });
-      controle.dataset.passo=passo;controle.setAttribute("aria-label",acao+" "+produto.nome);controle.disabled=passo<0?item.quantidade<=1:item.quantidade>=1000;return controle;
+      controle.dataset.passo=passo;controle.setAttribute("aria-label",acao+" "+produto.nome);controle.disabled=passo<0?item.quantidade<=1:atingiuLimite;return controle;
     };
     quantidade.append(alterar("−",-1,"Diminuir quantidade de"),elemento("span",item.quantidade),alterar("+",1,"Aumentar quantidade de"));
-    const acoes=elemento("div",null,"mini-actions");
+    const acoes = elemento("div",null,"mini-actions");
     const editar=botaoComIcone("editar","Editar "+produto.nome,()=>escolherOpcoesProduto(produto,categoriaProduto(produto.id),indice));editar.dataset.editarItem=indice;editar.setAttribute("aria-haspopup","dialog");
     const remover=botaoComIcone("remover","Remover "+produto.nome+" da comanda",()=>{
       estado.rascunho.splice(indice,1);atualizarEstimativa();
-      const resumo=obter("comanda-mobile").open?obter("itens-comanda-mobile"):obter("resumo-pedido");
+      const resumo = obter("comanda-mobile").open?obter("itens-comanda-mobile"):obter("resumo-pedido");
       const botoes=resumo.querySelectorAll("[data-editar-item]");
-      const alternativa=obter("comanda-mobile").open?obter("comanda-mobile").querySelector("button"):conteudo.querySelector(".product")||conteudo;
+      const alternativa = obter("comanda-mobile").open?obter("comanda-mobile").querySelector("button"):destinoEditor().querySelector(".product")||destinoEditor();
       (botoes[Math.min(indiceVisivel,botoes.length-1)]||alternativa).focus({preventScroll:true});
       obter("estado-comanda").textContent=produto.nome+" removido da comanda.";
     },"perigo");
     acoes.append(editar,remover);rodape.append(quantidade,acoes);linha.append(rodape);lista.append(linha);
   });
-  if(!lista.children.length)lista.append(estadoVazio("novoPedido","Sua comanda está vazia","Selecione um produto do cardápio para começar."));
+  if (!lista.children.length)lista.append(estadoVazio("novoPedido","Sua comanda está vazia","Selecione um produto do cardápio para começar."));
+  const limites = Object.entries(categoriasComLimite)
+    .filter(([categoria]) => quantidadeCategoria(categoria) >= limitePorCategoria)
+    .map(([, rotulo]) => limitePorCategoria + " " + rotulo);
+  if (limites.length) lista.append(elemento("p", "Limite por comanda atingido: " + limites.join(" e ") + ".", "aviso-limite"));
   return lista;
 }
 
 function atualizarComandaMobile(valores) {
-  const lista=obter("itens-comanda-mobile");lista.replaceChildren(montarItensResumo(lista));
-  const erro=elemento("p","","erro");erro.id="erro-comanda-mobile";erro.setAttribute("role","alert");
-  obter("total-comanda-mobile").replaceChildren(...linhasTotalComanda(valores),erro,botaoSalvarPedido(),botao("Continuar pedido",()=>obter("comanda-mobile").close(),"continuar-pedido"));
+  obter("titulo-comanda-mobile").textContent = estado.pedidoId ? "Editar comanda #" + estado.pedidoId : "Comanda";
+  const lista = obter("itens-comanda-mobile");
+  const cliente = campoNomeCliente();
+  cliente.input.addEventListener("input", () => {
+    const campoDesktop = obter("resumo-pedido").querySelector(".campo-cliente-pedido input");
+    campoDesktop.value = estado.nomeCliente;
+  });
+  lista.replaceChildren(cliente.grupo, montarItensResumo(lista));
+  const erro = elemento("p","","erro");erro.id="erro-comanda-mobile";erro.setAttribute("role","alert");
+  obter("total-comanda-mobile").replaceChildren(...linhasTotalComanda(valores),...avisosEdicaoPedido(),erro,botaoSalvarPedido(),botao("Continuar pedido",()=>obter("comanda-mobile").close(),"continuar-pedido"));
+}
+
+function avisosEdicaoPedido() {
+  return estado.pedidoId
+    ? [elemento("p", "Os preços atuais serão aplicados ao salvar. A data do pedido será mantida.", "nota-edicao-pedido")]
+    : [];
 }
 
 function linhasTotalComanda(valores) {
@@ -1109,33 +1474,47 @@ function linhasTotalComanda(valores) {
 }
 
 function botaoSalvarPedido() {
-  const salvar=elemento("button",estado.pedidoId?"Salvar alterações":"Finalizar pedido","principal acao-visual");
+  const salvar = elemento("button",estado.pedidoId?"Salvar alterações":"Finalizar pedido","principal acao-visual");
   salvar.prepend(iconeBalcao("confirmar"));salvar.type="submit";salvar.disabled=!estado.rascunho.some(item=>item.produtoId);salvar.setAttribute("form","form-pedido");return salvar;
 }
 
 function atualizarEstimativa() {
-  if(salvandoPedido)return;
+  if (salvandoPedido)return;
   guardarSessao();
-  const resumo=obter("resumo-pedido"),valores=calcularEstimativa();
+  for (const controle of destinoEditor().querySelectorAll(".product[data-produto-id]")) {
+    const categoria = categoriaProduto(controle.dataset.produtoId);
+    controle.disabled = Object.hasOwn(categoriasComLimite, categoria) && quantidadeCategoria(categoria) >= limitePorCategoria;
+  }
+  const resumo = obter("resumo-pedido"),valores=calcularEstimativa();
   const quantidade=estado.rascunho.reduce((soma,item)=>soma+(item.produtoId?item.quantidade||0:0),0);
   const contagem=quantidade+(quantidade===1?" item":" itens");
-  const cabecalho=elemento("div",null,"comanda-head"),texto=elemento("div");
+  const cabecalho = elemento("div",null,"comanda-head"),texto=elemento("div");
   texto.append(elemento("p",estado.pedidoId?"Edição #"+estado.pedidoId:"Pedido em montagem","eyebrow"),elemento("h2","Comanda"));
   cabecalho.append(texto,elemento("span",contagem,"counter"));
-  resumo.replaceChildren(cabecalho,montarItensResumo(resumo));
-  obter("pagamento-comanda").replaceChildren(...linhasTotalComanda(valores),botaoSalvarPedido(),botao("Cancelar",()=>navegar("pedidos"),"ghost"));
-  const conferir=botao("",()=>{atualizarComandaMobile(calcularEstimativa());obter("comanda-mobile").showModal();},"mobile-cart abrir-comanda");
-  const esquerda=elemento("span",null,"row"),direita=elemento("span",null,"amount row");
+  const cliente = resumo.querySelector(".campo-cliente-pedido");
+  cliente.querySelector("input").value = estado.nomeCliente;
+  resumo.replaceChildren(cabecalho, cliente, montarItensResumo(resumo));
+  obter("pagamento-comanda").replaceChildren(...linhasTotalComanda(valores),...avisosEdicaoPedido(),botaoSalvarPedido(),botao("Cancelar",()=>navegar("pedidos"),"ghost"));
+  if (estado.pedidoId) {
+    obter("rodape-comanda").hidden = true;
+    return;
+  }
+  const conferir = botao("",()=>{atualizarComandaMobile(calcularEstimativa());obter("comanda-mobile").showModal();},"mobile-cart abrir-comanda");
+  const esquerda = elemento("span",null,"row"),direita=elemento("span",null,"amount row");
   esquerda.append(iconeBalcao("novoPedido"),elemento("span","Comanda · "+contagem));
   direita.append(elemento("span",moeda(valores.total/100)),iconeBalcao("seta"));
   conferir.append(esquerda,direita);conferir.setAttribute("aria-label","Ver comanda, "+contagem+", total "+moeda(valores.total/100));
   conferir.setAttribute("aria-haspopup","dialog");conferir.setAttribute("aria-controls","comanda-mobile");
-  const rodape=obter("rodape-comanda");rodape.replaceChildren(conferir);rodape.hidden=false;
-  if(obter("comanda-mobile").open)atualizarComandaMobile(valores);
+  const rodape = obter("rodape-comanda");rodape.replaceChildren(conferir);rodape.hidden=false;
+  if (obter("comanda-mobile").open)atualizarComandaMobile(valores);
 }
 
 function validarRascunho() {
   if (!estado.rascunho.length) throw new Error("Adicione pelo menos um produto.");
+  for (const [categoria, rotulo] of Object.entries(categoriasComLimite)) {
+    if (quantidadeCategoria(categoria) > limitePorCategoria)
+      throw new Error("O limite por comanda é de " + limitePorCategoria + " " + rotulo + ".");
+  }
   for (const item of estado.rascunho) {
     if (!estado.catalogo.produtos.some((produto) => produto.id === Number(item.produtoId)))
       throw new Error("Selecione um produto disponível em cada linha.");
@@ -1143,7 +1522,6 @@ function validarRascunho() {
     if (item.tamanhoBebidaId && !estado.catalogo.tamanhosbebida.some((tamanho) => tamanho.id === item.tamanhoBebidaId))
       throw new Error("Substitua o tamanho indisponível.");
     const ids = new Set();
-    let quantidadeAdicionais = 0;
     for (const adicional of item.adicionais) {
       if (!estado.catalogo.adicionais.some((opcao) => opcao.id === Number(adicional.adicionalId)))
         throw new Error("Selecione um adicional disponível.");
@@ -1151,9 +1529,9 @@ function validarRascunho() {
         throw new Error("A quantidade de adicionais deve ser um inteiro maior que zero.");
       if (ids.has(adicional.adicionalId)) throw new Error("Use uma única linha para cada adicional e ajuste sua quantidade.");
       ids.add(adicional.adicionalId);
-      quantidadeAdicionais += adicional.quantidade;
+      if (quantidadeAdicional(adicional.adicionalId) > limitePorAdicional)
+        throw new Error("O limite por comanda é de 3 unidades de cada adicional.");
     }
-    if (quantidadeAdicionais > item.quantidade * 10) throw new Error("O limite é de 10 adicionais por unidade de lanche.");
   }
 }
 
@@ -1168,7 +1546,7 @@ async function salvarPedido(evento) {
     validarRascunho();
     salvandoPedido = true;
     document
-      .querySelectorAll("#form-pedido input, #form-pedido select, #form-pedido button, .painel-comanda button, #rodape-comanda button, #comanda-mobile button")
+      .querySelectorAll("#form-pedido input, #form-pedido select, #form-pedido button, .campo-cliente-pedido input, .painel-comanda button, #rodape-comanda button, #comanda-mobile button")
       .forEach((controle) => {
         controle.disabled = true;
       });
@@ -1176,10 +1554,11 @@ async function salvarPedido(evento) {
     const editando = estado.pedidoId !== null;
     const pedido = await api(editando ? `pedidos/${estado.pedidoId}` : "pedidos", {
       method: editando ? "PUT" : "POST",
-      body: { itens: estado.rascunho },
+      body: { itens: estado.rascunho, nomeCliente: estado.nomeCliente.trim() },
     });
     if (estado.sessao !== sessaoDoPedido) return;
     estado.rascunho = [];
+    estado.nomeCliente = "";
     salvandoPedido = false;
     if (obter("comanda-mobile").open) obter("comanda-mobile").close();
     await navegar("pedidos");
@@ -1189,12 +1568,13 @@ async function salvarPedido(evento) {
     if (estado.sessao !== sessaoDoPedido) return;
     salvandoPedido = false;
     document
-      .querySelectorAll("#form-pedido input, #form-pedido select, #form-pedido button, .painel-comanda button, #rodape-comanda button, #comanda-mobile button")
+      .querySelectorAll("#form-pedido input, #form-pedido select, #form-pedido button, .campo-cliente-pedido input, .painel-comanda button, #rodape-comanda button, #comanda-mobile button")
       .forEach((controle) => {
         controle.disabled = false;
       });
     if (obter("erro-pedido")) {
       obter("erro-pedido").textContent = erro.message;
+      if (estado.pedidoId) obter("erro-pedido").scrollIntoView({ block: "nearest" });
       const erroMobile = obter("erro-comanda-mobile");
       if (obter("comanda-mobile").open && erroMobile) {
         erroMobile.textContent = erro.message;
@@ -1210,7 +1590,13 @@ async function salvarPedido(evento) {
 
 async function mostrarCatalogo(chave) {
   const recurso = recursos[chave];
-  tituloPagina(recurso.titulo, "Gerencie os cadastros do cardápio.", null, "Cadastros");
+  const descricoes = {
+    produtos: "Itens e preços do cardápio.",
+    categorias: "Grupos do cardápio.",
+    adicionais: "Extras dos lanches.",
+    tamanhosbebida: "Volumes e acréscimos.",
+  };
+  tituloPagina(recurso.titulo, descricoes[chave], null, "Cadastros");
   const regiao = elemento("div");
   regiao.append(elemento("p", "Carregando catálogo…", "muted"));
   conteudo.append(regiao);
@@ -1228,12 +1614,40 @@ function desenharCatalogo(chave, regiao) {
   const recurso = recursos[chave];
   const fotos = chave === "produtos" ? fotosProdutos : chave === "adicionais" ? fotosAdicionais : null;
   const grade = elemento("div", null, "catalog-layout");
+  grade.dataset.cadastro = chave;
+  const produtosPorCategoria = new Map();
+  if (chave === "categorias") {
+    for (const produto of estado.catalogo.produtos) {
+      produtosPorCategoria.set(produto.categoriaId, (produtosPorCategoria.get(produto.categoriaId) ?? 0) + 1);
+    }
+  }
   const lista = elemento("section", null, "panel");
-  const total = estado.catalogo[chave].length;
-  lista.append(cabecalhoPainel(total + (total === 1 ? " cadastro" : " cadastros"), recurso.titulo + " cadastrados", acaoVisual("Atualizar", () => mostrarCatalogo(chave), "atualizar")));
+  const { cabecalho, contagem } = cabecalhoLista(() => mostrarCatalogo(chave));
+  lista.append(cabecalho);
   const filtro = campoBusca("Buscar " + recurso.singular);
   const pesquisa = elemento("div", null, "catalog-search");
   pesquisa.append(filtro.grupo);
+  const categoriasSelecionadas = new Set();
+  if (chave === "produtos") {
+    const filtros = elemento("div", null, "tabs filtros-produtos");
+    filtros.setAttribute("role", "group");
+    filtros.setAttribute("aria-label", "Filtrar produtos por categoria");
+    for (const nome of ["Lanche", "Bebida"]) {
+      const categoria = estado.catalogo.categorias.find(item => normalizarBusca(item.nome) === normalizarBusca(nome));
+      if (!categoria) continue;
+      const controle = acaoVisual(nome, () => {
+        const selecionada = !categoriasSelecionadas.has(categoria.id);
+        if (selecionada) categoriasSelecionadas.add(categoria.id);
+        else categoriasSelecionadas.delete(categoria.id);
+        controle.classList.toggle("active", selecionada);
+        controle.setAttribute("aria-pressed", String(selecionada));
+        renderizarLista();
+      }, normalizarBusca(nome), "");
+      controle.setAttribute("aria-pressed", "false");
+      filtros.append(controle);
+    }
+    if (filtros.children.length) pesquisa.append(filtros);
+  }
   const resultados = elemento("div");
   lista.append(pesquisa, resultados);
   function abrirFormulario(registro = null) {
@@ -1249,18 +1663,29 @@ function desenharCatalogo(chave, regiao) {
   }
   if (administrador()) {
     const rotulo = recurso.novoCadastro ?? "Novo " + recurso.singular;
-    conteudo.querySelector(".pagehead").append(acaoVisual(rotulo, () => abrirFormulario(), "adicionais", "principal"));
+    const acao = acaoVisual(rotulo, () => abrirFormulario(), "adicionais", "principal");
+    conteudo.querySelector(".pagehead").append(acao);
+    if (chave !== "produtos") {
+      acao.classList.add("novo-cadastro-dialogo");
+      grade.classList.add("catalogo-com-formulario");
+    }
   }
   function renderizarLista() {
     resultados.replaceChildren();
     const busca = normalizarBusca(filtro.input.value);
-    const registros = estado.catalogo[chave].filter(registro => normalizarBusca((registro.nome || registro.descricao) + " " + (registro.codigo || "")).includes(busca));
+    const registros = estado.catalogo[chave].filter(registro => {
+      const correspondeCategoria = !categoriasSelecionadas.size || categoriasSelecionadas.has(registro.categoriaId);
+      const texto = normalizarBusca((registro.nome || registro.descricao) + " " + (registro.codigo || ""));
+      return correspondeCategoria && texto.includes(busca);
+    });
+    contagem.textContent = registros.length + (registros.length === 1 ? " cadastro" : " cadastros");
     if (!registros.length) {
-      resultados.append(estadoVazio("buscar", busca ? "Nenhum cadastro encontrado" : "Nenhum cadastro registrado"));
+      resultados.append(estadoVazio("buscar", busca || categoriasSelecionadas.size ? "Nenhum cadastro encontrado" : "Nenhum cadastro registrado"));
       return;
     }
-    const cabecalhos = recurso.campos.map(([,rotulo])=>({texto:rotulo}));
-    if (administrador()) cabecalhos.push({texto:"Ações"});
+    const cabecalhos = recurso.campos.map(([, rotulo, tipo]) => ({ texto: rotulo, numero: tipo === "decimal" }));
+    if (chave === "categorias") cabecalhos.push({ texto: "Produtos vinculados" });
+    if (administrador()) cabecalhos.push({texto:"Ações",acoes:true});
     const {area,corpo} = criarTabela(cabecalhos);
     area.querySelector("table").setAttribute("role","table");
     area.querySelector("thead tr").setAttribute("role","row");
@@ -1272,7 +1697,7 @@ function desenharCatalogo(chave, regiao) {
         let valor = registro[nome];
         if (tipo === "decimal") valor = moeda(valor);
         if (tipo === "categoria") valor = estado.catalogo.categorias.find(categoria => categoria.id === registro.categoriaId)?.nome || "Categoria indisponível";
-        const celula = celulaTabela(null,rotulo);
+        const celula = celulaTabela(null, rotulo, tipo === "decimal" ? "amount numero" : "");
         celula.setAttribute("role","cell");
         if (nome === "nome" && fotos) {
           const info = elemento("span",null,"record-info");
@@ -1280,18 +1705,34 @@ function desenharCatalogo(chave, regiao) {
           imagem.append(fotoCatalogo(registro,fotos));
           info.append(imagem,elemento("span",valor ?? "—","record-name"));
           celula.append(info);
+        } else if (chave === "categorias") {
+          const tipo = normalizarBusca(registro.nome);
+          const doBalcao = tipo === "lanche" || tipo === "bebida";
+          const essencial = doBalcao || registro.essencial;
+          const info = elemento("span", null, "identidade-categoria");
+          const simbolo = elemento("span", null, "simbolo-categoria");
+          simbolo.append(iconeBalcao(doBalcao ? tipo : "categorias"));
+          info.append(simbolo, elemento("strong", registro.nome));
+          if (essencial) info.append(elemento("span", "Essencial", "tag"));
+          celula.append(info);
         } else {
           celula.append(elemento("span",valor ?? "—"));
-          if (chave === "categorias" && nome === "nome" && ["lanche","bebida"].includes(normalizarBusca(registro.nome))) celula.append(" ",elemento("span","Essencial","tag"));
         }
         linha.append(celula);
       }
+      if (chave === "categorias") {
+        const vinculados = celulaTabela(produtosPorCategoria.get(registro.id) ?? 0, "Produtos vinculados", "amount");
+        vinculados.setAttribute("role", "cell");
+        linha.append(vinculados);
+      }
       if (administrador()) {
-        const acoes = celulaTabela(null,"Ações");
+        const acoes = celulaTabela(null,"Ações","coluna-acoes");
         acoes.setAttribute("role","cell");
         const grupo = elemento("div",null,"actions");
         const nome = registro.nome || registro.descricao;
-        grupo.append(botaoComIcone("editar","Editar "+nome,()=>abrirFormulario(registro)),botaoComIcone("remover","Excluir "+nome,()=>excluirCadastro(chave,registro),"perigo"));
+        grupo.append(botaoComIcone("editar", "Editar " + nome, () => abrirFormulario(registro)));
+        const protegida = chave === "categorias" && (registro.essencial || ["lanche", "bebida"].includes(normalizarBusca(nome)));
+        if (!protegida) grupo.append(botaoComIcone("remover", "Excluir " + nome, () => excluirCadastro(chave, registro), "perigo"));
         acoes.append(grupo);
         linha.append(acoes);
       }
@@ -1302,6 +1743,11 @@ function desenharCatalogo(chave, regiao) {
   filtro.input.addEventListener("input",renderizarLista);
   renderizarLista();
   grade.append(lista);
+  if (grade.classList.contains("catalogo-com-formulario")) {
+    const painel = elemento("section", null, "panel cadastro-lateral");
+    painel.append(criarFormularioCatalogo(chave));
+    grade.append(painel);
+  }
   regiao.append(grade);
 }
 
@@ -1386,7 +1832,9 @@ function criarCampoFoto(chave, registro, salvar) {
     }
   });
 
-  opcoes.append(elemento("strong", "Foto (opcional)"), arquivo, escolher, remover,
+  const acoesFoto = elemento("div", null, "acoes-foto");
+  acoesFoto.append(escolher, remover);
+  opcoes.append(elemento("strong", "Foto (opcional)"), arquivo, acoesFoto,
     elemento("small", "JPG, PNG ou WebP · até 5 MB", "secundario"), erro);
   grupo.append(preview, opcoes);
   mostrar();
@@ -1408,7 +1856,8 @@ function criarFormularioCatalogo(chave, registro = null, aoCancelar = null) {
   let salvando = false;
   const titulo = registro ? `Editar ${recurso.singular}` : (recurso.novoCadastro ?? `Novo ${recurso.singular}`);
   const topo = elemento("div", null, "modal-head");
-  topo.append(elemento("h2", titulo), botaoComIcone("fechar", "Fechar", aoCancelar || (() => obter("dialogo").close())));
+  topo.append(elemento("h2", titulo));
+  if (aoCancelar) topo.append(botaoComIcone("fechar", "Fechar", aoCancelar));
   formulario.append(topo);
   const campos = elemento("div", null, chave === "produtos" ? "record-fields product-fields" : "record-fields");
   const controles = {};
@@ -1429,11 +1878,23 @@ function criarFormularioCatalogo(chave, registro = null, aoCancelar = null) {
     controles[nome] = controle;
     campos.append(par.grupo);
   }
-  formulario.append(campos);
+  let essencial = null;
+  if (chave === "categorias") {
+    const rotulo = elemento("label", null, "categoria-essencial");
+    essencial = elemento("input");
+    essencial.type = "checkbox";
+    essencial.disabled = ["lanche", "bebida"].includes(normalizarBusca(registro?.nome ?? ""));
+    essencial.checked = essencial.disabled || Boolean(registro?.essencial);
+    const texto = elemento("span");
+    texto.append(elemento("strong", "Essencial"), elemento("small", "Impede a exclusão da categoria.", "muted"));
+    rotulo.append(essencial, texto);
+    campos.append(rotulo);
+  }
   const erro = elemento("p", "", "erro");
   erro.setAttribute("role", "alert");
   const acoes = elemento("div", null, "acoes record-actions modal-foot");
-  const salvar = elemento("button", "Salvar", "principal");
+  const rotuloSalvar = aoCancelar ? "Salvar" : "Adicionar";
+  const salvar = elemento("button", rotuloSalvar, "principal");
   salvar.type = "submit";
   const foto = ["produtos", "adicionais"].includes(chave) ? criarCampoFoto(chave, registro, salvar) : null;
   const corpo = elemento("div", null, "modal-body");
@@ -1454,6 +1915,7 @@ function criarFormularioCatalogo(chave, registro = null, aoCancelar = null) {
       erro.textContent = "Preencha os campos sem usar somente espaços.";
       return;
     }
+    if (essencial) dto.essencial = essencial.checked;
     foto?.preencher(dto);
     const sessaoDoCadastro = estado.sessao;
     const revisaoDoCadastro = revisaoTela;
@@ -1476,7 +1938,8 @@ function criarFormularioCatalogo(chave, registro = null, aoCancelar = null) {
       formulario.querySelectorAll("input, select, button").forEach((controle) => {
         controle.disabled = false;
       });
-      salvar.textContent = "Salvar";
+      if (essencial && ["lanche", "bebida"].includes(normalizarBusca(registro?.nome ?? ""))) essencial.disabled = true;
+      salvar.textContent = rotuloSalvar;
     }
   });
   return formulario;

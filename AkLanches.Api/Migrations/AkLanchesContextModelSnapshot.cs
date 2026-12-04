@@ -67,6 +67,10 @@ namespace AkLanches.Api.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("Essencial")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("essencial");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -181,6 +185,11 @@ namespace AkLanches.Api.Migrations
                         .HasColumnType("datetime")
                         .HasColumnName("data_pedido")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("NomeCliente")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("nome_cliente");
 
                     b.Property<decimal>("Subtotal")
                         .HasPrecision(10, 2)

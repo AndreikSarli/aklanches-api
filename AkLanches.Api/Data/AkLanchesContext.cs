@@ -41,6 +41,7 @@ namespace AkLanches.Api.Data
             var pedido = modelBuilder.Entity<Pedido>();
             pedido.ToTable("pedidos");
             pedido.Property(pedido => pedido.Id).HasColumnName("id");
+            pedido.Property(pedido => pedido.NomeCliente).HasColumnName("nome_cliente").HasMaxLength(100);
             pedido.Property(pedido => pedido.DataPedido).HasColumnName("data_pedido").HasColumnType("datetime")
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
             pedido.Property(pedido => pedido.Subtotal).HasColumnName("subtotal").HasPrecision(10, 2);

@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace AkLanches.Api.Models
@@ -12,5 +12,8 @@ namespace AkLanches.Api.Models
         [Column("nome")]
         [MaxLength(50)]
         public string Nome { get; set; } = string.Empty;
+
+        [Column("essencial")]
+        public bool Essencial { get; set; }
     }
 }

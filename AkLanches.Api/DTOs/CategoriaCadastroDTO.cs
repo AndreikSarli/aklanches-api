@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace AkLanches.Api.DTOs
 {
@@ -8,5 +8,7 @@ namespace AkLanches.Api.DTOs
         [MinLength(5, ErrorMessage = "O nome deve ter no mínimo 5 caracteres.")]
         [MaxLength(50, ErrorMessage = "O nome deve ter no máximo 50 caracteres.")]
         public string Nome { get; set; } = string.Empty;
+
+        public bool? Essencial { get; set; }
     }
 }

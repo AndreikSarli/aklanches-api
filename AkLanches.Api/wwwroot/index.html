@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#78090f">
   <title>AK Lanches · Pedidos</title>
-  <link rel="stylesheet" href="identidade.css?v=6.10">
-  <script src="app.js?v=6.8" defer></script>
+  <link rel="stylesheet" href="identidade.css?v=6.75">
+  <script src="app.js?v=6.43" defer></script>
 </head>
 <body>
   <section id="login" class="login" aria-labelledby="titulo-login">
@@ -56,9 +56,25 @@
     </div></header>
     <button id="fundo-menu" type="button" tabindex="-1" aria-label="Fechar menu" hidden></button>
     <span id="local-atual" class="somente-leitor" aria-live="polite"></span>
-    <main id="conteudo" class="workspace" tabindex="-1"></main>
+    <div id="area-rolavel" class="area-rolavel">
+      <main id="conteudo" class="workspace" tabindex="-1"></main>
+      <footer class="rodape-sistema">
+        <div class="rodape-sistema-interno">
+          <span>© 2026 AK Lanches</span>
+          <span>Sistema interno de registro de pedidos</span>
+        </div>
+      </footer>
+    </div>
+    <dialog id="editar-pedido-dialogo" aria-labelledby="titulo-editar-pedido">
+      <div class="modal-head">
+        <h2 id="titulo-editar-pedido">Editar pedido</h2>
+        <button id="fechar-edicao-pedido" class="ghost" type="button">Fechar</button>
+      </div>
+      <div id="editar-pedido-conteudo"></div>
+    </dialog>
     <div class="dock"><div id="rodape-comanda" hidden></div><nav id="navegacao-rapida" class="mobile-nav" aria-label="Navegação rápida"></nav></div>
   </div>
+  <article id="relatorio-diario" aria-label="Relatório diário de pedidos"></article>
   <dialog id="dialogo"><div id="dialogo-conteudo"></div></dialog>
   <div id="opcoes-conta" class="opcoes-conta account-pop" popover="auto" role="group" aria-label="Minha conta">
     <div class="identidade-conta"><strong id="nome-conta-mobile"></strong><span id="perfil-conta-mobile" class="secundario"></span></div>

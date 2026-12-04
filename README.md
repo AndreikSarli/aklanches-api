@@ -14,6 +14,8 @@ Os preços são calculados no servidor e registrados no pedido. Pedidos a partir
 
 O operador consulta, registra e edita pedidos. Apenas o administrador pode excluir pedidos e gerenciar o catálogo. Recarregar a mesma aba mantém a sessão e a comanda em andamento. Use **Sair** ao encerrar o atendimento.
 
+O nome do cliente é opcional e aparece na comanda e no histórico. Em Pedidos, é possível buscar pelo nome ou número e ordenar por data ou valor. Em Gestão, selecione a data e use **Gerar PDF** para abrir a impressão do relatório diário. Escolha **Salvar como PDF** no navegador. O relatório traz total vendido, pedidos registrados, ticket médio e até três produtos mais vendidos.
+
 ## Execução
 
 Requisitos: SDK .NET 10, MySQL 8 e PowerShell 7 para os testes HTTP. Execute os comandos na raiz do repositório.
@@ -38,9 +40,9 @@ dotnet dev-certs https --trust
 dotnet run --project AkLanches.Api --launch-profile https
 ```
 
-Acesse [a interface](https://localhost:7155) ou [o Swagger](https://localhost:7155/swagger). Para teste local sem certificado, rode `dotnet run --project AkLanches.Api --launch-profile http` e acesse [a porta 5087](http://localhost:5087). No Swagger, execute `POST /api/autenticacao/login` e cole o token no botão **Authorize**.
+Acesse [a interface](https://localhost:7155) ou [o Swagger](https://localhost:7155/swagger). Para teste local sem certificado, rode `dotnet run --project AkLanches.Api --launch-profile http` e acesse [a porta 5087](http://localhost:5087). No Swagger, o login é público. Execute `POST /api/autenticacao/login` e cole o token no botão **Authorize**.
 
-O comando `--inicializar-cardapio` prepara seis lanches, seis bebidas, quatro adicionais e três tamanhos em um banco novo. Pode ser repetido sem duplicar ou substituir os cadastros existentes. As categorias `Lanche` e `Bebida` identificam as regras de adicionais e tamanhos. Adicionais representam a quantidade total da linha, com limite de 10 por unidade de lanche. A view `vw_produtos_vendidos` consulta produtos e preços registrados nas vendas.
+O comando `--inicializar-cardapio` prepara seis lanches, seis bebidas, quatro adicionais e três tamanhos em um banco novo. Pode ser repetido sem duplicar ou substituir os cadastros existentes. As categorias `Lanche` e `Bebida` identificam as regras de adicionais e tamanhos. Cada comanda aceita até 10 lanches, 10 bebidas e 3 unidades de cada adicional. Lanche e Bebida são categorias essenciais. Ao criar outra categoria, a opção Essencial impede sua exclusão enquanto estiver marcada. A view `vw_produtos_vendidos` consulta produtos e preços registrados nas vendas.
 
 Para criar também um operador, configure `OperadorInicial:Nome` e `OperadorInicial:Senha` pelos mesmos comandos de User Secrets e execute novamente `--inicializar-usuarios`. Alterar a senha inicial nos User Secrets não redefine a senha de um usuário já cadastrado. Depois da criação, remova as senhas iniciais dos User Secrets com `dotnet user-secrets remove "UsuarioInicial:Senha" --project AkLanches.Api` e o equivalente para `OperadorInicial:Senha`.
 

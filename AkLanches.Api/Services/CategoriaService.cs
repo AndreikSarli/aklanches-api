@@ -29,7 +29,8 @@ namespace AkLanches.Api.Services
             Validar(dto);
             var categoria = new Categoria
             {
-                Nome = dto.Nome
+                Nome = dto.Nome,
+                Essencial = CategoriaDoBalcao(dto.Nome) || dto.Essencial == true
             };
             await _categoriaRepository.CadastrarAsync(categoria);
             return categoria;
@@ -49,6 +50,7 @@ namespace AkLanches.Api.Services
                 throw new RegraNegocioException(409, "O nome desta categoria é usado nas regras do balcão e deve ser mantido.");
             }
             categoria.Nome = dto.Nome;
+            categoria.Essencial = CategoriaDoBalcao(dto.Nome) || (dto.Essencial ?? categoria.Essencial);
             await _categoriaRepository.SalvarAsync();
             return true;
         }
@@ -60,9 +62,9 @@ namespace AkLanches.Api.Services
             {
                 return false;
             }
-            if (CategoriaDoBalcao(categoria.Nome.Trim()))
+            if (categoria.Essencial || CategoriaDoBalcao(categoria.Nome.Trim()))
             {
-                throw new RegraNegocioException(409, "Esta categoria é usada no balcão e não pode ser excluída.");
+                throw new RegraNegocioException(409, "Uma categoria essencial não pode ser excluída.");
             }
             await _categoriaRepository.ExcluirAsync(categoria);
             return true;

@@ -7,6 +7,8 @@ namespace AkLanches.Api.Services
 {
     public class PedidoService
     {
+        private const int LimitePorCategoria = 10;
+        private const int LimitePorAdicional = 3;
         private readonly PedidoRepository _pedidoRepository;
 
         public PedidoService(PedidoRepository pedidoRepository)
@@ -34,6 +36,7 @@ namespace AkLanches.Api.Services
             var pedido = new Pedido
             {
                 DataPedido = dataPedido,
+                NomeCliente = NormalizarNomeCliente(dto.NomeCliente),
                 Itens = await MontarItensAsync(dto)
             };
             CalculadoraPedido.Calcular(pedido);
@@ -56,6 +59,8 @@ namespace AkLanches.Api.Services
             pedido.Subtotal = pedidoRecalculado.Subtotal;
             pedido.ValorDesconto = pedidoRecalculado.ValorDesconto;
             pedido.ValorTotal = pedidoRecalculado.ValorTotal;
+            if (dto.NomeCliente is not null)
+                pedido.NomeCliente = NormalizarNomeCliente(dto.NomeCliente);
             await _pedidoRepository.AtualizarAsync(pedido, novosItens);
             return true;
         }
@@ -80,6 +85,9 @@ namespace AkLanches.Api.Services
                 throw new RegraNegocioException(400, "Informe itens e adicionais válidos no pedido.");
             }
             var itens = new List<ItemPedido>();
+            var totalLanches = 0;
+            var totalBebidas = 0;
+            var totaisAdicionais = new Dictionary<int, int>();
             foreach (var entrada in dto.Itens)
             {
                 var produto = await _pedidoRepository.BuscarProdutoAsync(entrada.ProdutoId);
@@ -90,6 +98,11 @@ namespace AkLanches.Api.Services
                 var categoria = await _pedidoRepository.BuscarCategoriaAsync(produto.CategoriaId);
                 bool bebida = string.Equals(categoria?.Nome.Trim(), "Bebida", StringComparison.OrdinalIgnoreCase);
                 bool lanche = string.Equals(categoria?.Nome.Trim(), "Lanche", StringComparison.OrdinalIgnoreCase);
+                if (lanche && (totalLanches += entrada.Quantidade) > LimitePorCategoria)
+                    throw new RegraNegocioException(400, "O limite por comanda é de 10 lanches.");
+                if (bebida && (totalBebidas += entrada.Quantidade) > LimitePorCategoria)
+                    throw new RegraNegocioException(400, "O limite por comanda é de 10 bebidas.");
+
                 var item = new ItemPedido
                 {
                     ProdutoId = produto.Id,
@@ -118,16 +131,16 @@ namespace AkLanches.Api.Services
                 {
                     throw new RegraNegocioException(400, "Adicionais só podem ser escolhidos para a categoria Lanche.");
                 }
-                if (entrada.Adicionais.Sum(adicional => (long)adicional.Quantidade) > 10L * entrada.Quantidade)
-                {
-                    throw new RegraNegocioException(400, "O limite é de 10 adicionais por unidade de lanche.");
-                }
                 if (entrada.Adicionais.Select(adicional => adicional.AdicionalId).Distinct().Count() != entrada.Adicionais.Count)
                 {
                     throw new RegraNegocioException(400, "Agrupe a quantidade de cada adicional na mesma linha.");
                 }
                 foreach (var entradaAdicional in entrada.Adicionais)
                 {
+                    var quantidade = totaisAdicionais.GetValueOrDefault(entradaAdicional.AdicionalId) + entradaAdicional.Quantidade;
+                    if (quantidade > LimitePorAdicional)
+                        throw new RegraNegocioException(400, "O limite por comanda é de 3 unidades de cada adicional.");
+                    totaisAdicionais[entradaAdicional.AdicionalId] = quantidade;
                     var adicional = await _pedidoRepository.BuscarAdicionalAsync(entradaAdicional.AdicionalId);
                     if (adicional == null)
                     {
@@ -146,11 +159,15 @@ namespace AkLanches.Api.Services
             return itens;
         }
 
+        private static string? NormalizarNomeCliente(string? nome) =>
+            string.IsNullOrWhiteSpace(nome) ? null : nome.Trim();
+
         private static PedidoRespostaDTO Mapear(Pedido pedido)
         {
             return new PedidoRespostaDTO
             {
                 Id = pedido.Id,
+                NomeCliente = pedido.NomeCliente,
                 DataPedido = DateTime.SpecifyKind(pedido.DataPedido, DateTimeKind.Utc),
                 Subtotal = pedido.Subtotal,
                 ValorDesconto = pedido.ValorDesconto,
