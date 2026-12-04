@@ -1,10 +1,20 @@
-# AK Lanches
+# AK Lanches API
 
 Sistema de gerenciamento de lanchonete com produtos, categorias, adicionais, tamanhos de bebida e pedidos.
 
 ## Tecnologias
 
 C#, ASP.NET Core 10, Entity Framework Core 9, Pomelo/MySQL 8, JWT, Swagger e HTML/CSS/JavaScript.
+
+## Destaques técnicos
+
+- API REST com ASP.NET Core e documentação interativa Swagger.
+- Controllers para endpoints HTTP, DTOs para contratos de entrada e saída, Services para regras de negócio e Repositories para persistência.
+- Entity Framework Core com MySQL e migrations.
+- Autenticação JWT e autorização por perfil de operador e administrador.
+- Cálculo de pedidos no servidor e script de testes HTTP para ambiente de desenvolvimento.
+
+Projeto acadêmico do Ford Enter, desenvolvido na formação back-end. Complementa meus projetos front-end com prática de contratos HTTP, persistência e regras de negócio. A revisão de portfólio não incluiu uma nova execução do script de testes.
 
 ## Abordagem da Sprint
 
