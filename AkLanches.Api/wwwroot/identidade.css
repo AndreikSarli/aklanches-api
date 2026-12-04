@@ -4710,7 +4710,7 @@ dialog button.fechar-dialogo:active {
     width: min(300px, calc(100vw - 24px));
     max-height: calc(100dvh - 98px);
     overflow-y: auto;
-    gap: 4px;
+    gap: 8px;
     padding: 12px;
     border-bottom: 3px solid var(--mostarda);
     border-radius: 0 14px 14px 0;
@@ -5013,12 +5013,12 @@ dialog button.fechar-dialogo:active {
 @media (max-width: 760px) {
   .shell.admin #navegacao {
     width: min(250px, calc(100vw - 40px));
-    height: calc(100dvh - 78px);
-    max-height: none;
+    height: auto;
+    max-height: calc(100dvh - 98px);
     align-content: start;
-    gap: 4px;
+    gap: 8px;
     padding: 12px 12px max(12px, env(safe-area-inset-bottom));
-    border-radius: 0 14px 0 0;
+    border-radius: 0 14px 14px 0;
   }
 
   .shell.admin #navegacao button {
@@ -5220,6 +5220,17 @@ dialog button.fechar-dialogo:active {
   .shell .abrir-comanda:active:not(:disabled) {
     transform: scale(0.98);
     transition-duration: 100ms;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1150px) {
+  .shell.admin #navegacao {
+    width: min(340px, calc(100vw - 24px));
+  }
+
+  .shell.admin #navegacao button {
+    min-block-size: 52px;
+    font-size: 1rem;
   }
 }
 
